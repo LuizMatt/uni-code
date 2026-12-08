@@ -1,8 +1,12 @@
 """Seed script to populate initial test students, assignments, and submissions in UniCode."""
 
+import argparse
+
+import psycopg
+
 from unicode.config import get_settings
 from unicode.db import close_pool, get_pool
-from unicode.services.assignments import draw_assignments_for_unit
+from unicode.services.assignments import draw_assignments
 from unicode.services.questions import scan_and_validate_questions_dir, sync_questions
 
 STUDENTS = [
@@ -10,11 +14,25 @@ STUDENTS = [
     ("202601002", "beatriz.mendes@aluno.dev", "Beatriz Mendes", "TURMA-A"),
     ("202601003", "rodrigo.souza@aluno.dev", "Rodrigo Souza", "TURMA-A"),
     ("202601004", "camila.rocha@aluno.dev", "Camila Rocha", "TURMA-B"),
-    ("202601099", "marcos.lima@aluno.dev", "Marcos Lima (Trancado)", "TURMA-B"),
 ]
 
 
-def run_seed():
+def reset_database() -> None:
+    """Truncate all application tables using the owner role to restore a clean state."""
+    settings = get_settings()
+    with psycopg.connect(settings.migrations_database_url) as conn:
+        conn.execute(
+            "TRUNCATE TABLE audit_log, sessions, attempts, assignments, questions, units, students "
+            "RESTART IDENTITY CASCADE"
+        )
+        conn.commit()
+
+
+def run_seed(*, reset: bool = False) -> None:
+    if reset:
+        print("[0/4] Restaurando banco de dados para estado limpo...")
+        reset_database()
+
     settings = get_settings()
     pool = get_pool()
 
@@ -36,20 +54,23 @@ def run_seed():
             )
 
         print("[3/4] Sorteando questões (assignments) para alunos de teste...")
-        # Aluno 1, 2 e 3 iniciam a unit-01
-        a1_draw = draw_assignments_for_unit(conn, "202601001", "unit-01")
-        a2_draw = draw_assignments_for_unit(conn, "202601002", "unit-01")
-        a3_draw = draw_assignments_for_unit(conn, "202601003", "unit-01")
+        # Alunos 1, 2 e 3 iniciam a unit-01
+        a1_draw = draw_assignments(conn, "202601001", "unit-01", actor="seed")
+        a2_draw = draw_assignments(conn, "202601002", "unit-01", actor="seed")
+        a3_draw = draw_assignments(conn, "202601003", "unit-01", actor="seed")
 
         print("[4/4] Simulando submissões e tentativas...")
-        # Aluno 1: 1 questão aprovada (0.5 ponto, state='passed')
+        # Aluno 1: 1ª questão aprovada (0.5 ponto, state='passed')
         if a1_draw.assignments:
             first_asg = a1_draw.assignments[0]
             conn.execute(
                 """
-                INSERT INTO attempts (assignment_id, attempt_number, feedback, passed, stdout, test_summary)
-                VALUES (%s, 1, 'passed', TRUE, 'All tests passed.', '{"passed": 3, "failed": 0}')
-                ON CONFLICT DO NOTHING
+                INSERT INTO attempts (
+                    assignment_id, number, status, tests_total, tests_passed,
+                    output, code, finished_at
+                )
+                VALUES (%s, 1, 'passed', 3, 3, 'All tests passed.', '# seed passed', now())
+                ON CONFLICT (assignment_id, number) DO NOTHING
                 """,
                 (first_asg.id,),
             )
@@ -62,29 +83,35 @@ def run_seed():
                 (first_asg.id,),
             )
 
-        # Aluno 2: 2 tentativas reprovadas em uma questão (pending, 1 tentativa restante)
+        # Aluna 2: 2 tentativas reprovadas na 1ª questão (pending, 1 tentativa restante)
         if a2_draw.assignments:
             asg2 = a2_draw.assignments[0]
             conn.execute(
                 """
-                INSERT INTO attempts (assignment_id, attempt_number, feedback, passed, stdout, test_summary)
-                VALUES (%s, 1, 'failed', FALSE, 'AssertionError: 2 != 3', '{"passed": 1, "failed": 1}'),
-                       (%s, 2, 'failed', FALSE, 'AssertionError: None != 5', '{"passed": 0, "failed": 2}')
-                ON CONFLICT DO NOTHING
+                INSERT INTO attempts (
+                    assignment_id, number, status, tests_total, tests_passed,
+                    output, code, finished_at
+                )
+                VALUES (%s, 1, 'failed', 2, 1, 'AssertionError: 2 != 3', '# seed fail 1', now()),
+                       (%s, 2, 'failed', 2, 0, 'AssertionError: None != 5', '# seed fail 2', now())
+                ON CONFLICT (assignment_id, number) DO NOTHING
                 """,
                 (asg2.id, asg2.id),
             )
 
-        # Aluno 3: 3 tentativas esgotadas (state='exhausted', 0 pontos)
+        # Aluno 3: 3 tentativas esgotadas na 1ª questão (state='exhausted', 0 pontos)
         if a3_draw.assignments:
             asg3 = a3_draw.assignments[0]
             conn.execute(
                 """
-                INSERT INTO attempts (assignment_id, attempt_number, feedback, passed, stdout, test_summary)
-                VALUES (%s, 1, 'failed', FALSE, 'Test fail', '{"passed": 0, "failed": 2}'),
-                       (%s, 2, 'failed', FALSE, 'Test fail', '{"passed": 0, "failed": 2}'),
-                       (%s, 3, 'failed', FALSE, 'Test fail', '{"passed": 0, "failed": 2}')
-                ON CONFLICT DO NOTHING
+                INSERT INTO attempts (
+                    assignment_id, number, status, tests_total, tests_passed,
+                    output, code, finished_at
+                )
+                VALUES (%s, 1, 'failed', 2, 0, 'Test fail', '# seed fail 1', now()),
+                       (%s, 2, 'failed', 2, 0, 'Test fail', '# seed fail 2', now()),
+                       (%s, 3, 'failed', 2, 0, 'Test fail', '# seed fail 3', now())
+                ON CONFLICT (assignment_id, number) DO NOTHING
                 """,
                 (asg3.id, asg3.id, asg3.id),
             )
@@ -101,9 +128,20 @@ def run_seed():
         print("✔ Seed concluído com sucesso!")
 
 
-if __name__ == "__main__":
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Popula dados iniciais de teste no UniCode.")
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="Limpa todas as tabelas antes de popular os dados iniciais.",
+    )
+    args = parser.parse_args()
     try:
-        run_seed()
+        run_seed(reset=args.reset)
     finally:
         close_pool()
+
+
+if __name__ == "__main__":
+    main()
 
