@@ -1,0 +1,50 @@
+=== CT-051 | 09/12/2026 16:54:52 BRT | Situação: Passou ===
+Título: Lista de alunos no Painel Web (Chrome) filtra por turma (TURMA-A) e unidade (unit-01)
+Commit: 4d99ccd
+Navegador: Google Chrome (headless, 1280x800)
+==============================================================================
+
+URL: http://127.0.0.1:8000/alunos
+Filtro: select[0]=TURMA-A
+Tabela filtrada:
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Alunos e Notas
+
+Notas por unidade e pontuação total acumulada.
+
+Todas as Turmas
+Turma TURMA-A
+Turma TURMA-B
+Apagar Turma TURMA-A
+Importar CSV
+Novo Aluno
+MATRÍCULA	NOME / EMAIL	TURMA	UNIT-01	TOTAL	AÇÕES
+202601001	
+Lucas Silva
+lucas.silva@aluno.dev
+	TURMA-A	0.5	0.5	
+Editar
+Excluir
+Histórico
+
+202601002	
+Beatriz Mendes
+beatriz.mendes@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601003	
+Rodrigo Souza
+rodrigo.souza@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico

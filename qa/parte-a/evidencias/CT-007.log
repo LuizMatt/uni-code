@@ -1,0 +1,13 @@
+=== CT-007 | 09/12/2026 16:36:06 BRT | Situação: Passou ===
+Título: Rate limit de login SSH bloqueia a 6ª tentativa do mesmo IP e mantém outro IP livre
+Commit: 4d99ccd
+==============================================================================
+
+Tentativa 1 (IP .77, inválida): exit=1 | Erro: credenciais inválidas.
+Tentativa 2 (IP .77, inválida): exit=1 | Erro: credenciais inválidas.
+Tentativa 3 (IP .77, inválida): exit=1 | Erro: credenciais inválidas.
+Tentativa 4 (IP .77, inválida): exit=1 | Erro: credenciais inválidas.
+Tentativa 5 (IP .77, inválida): exit=1 | Erro: credenciais inválidas.
+Tentativa 6 (IP .77, VÁLIDA bloqueada por rate limit): exit=1 | Erro: credenciais inválidas.
+Tentativa em outro IP (203.0.113.88, válida): exit=0
+SQL audit_log (ip:203.0.113.77): [{'actor': 'ip:203.0.113.77', 'action': 'login_failed', 'cnt': 5}, {'actor': 'ip:203.0.113.77', 'action': 'login_rate_limited', 'cnt': 1}]

@@ -1,0 +1,27 @@
+=== CT-041 | 09/12/2026 16:43:03 BRT | Situação: Passou ===
+Título: Sincronização de questões (sync-questoes) válida e recusa de diretório malformado
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-admin sync-questoes --dir questions
+exit_code: 0
+[stdout]
+Sincronização de questions
+  unidades criadas:     0
+  unidades atualizadas: 0
+  questões criadas:     0
+  questões atualizadas: 0
+  questões desativadas: 0
+
+$ unicode-admin sync-questoes --dir bad_questions
+exit_code: 1
+[stdout]
+Sincronização de C:\Users\luizm\AppData\Local\Temp\tmpq6m72_6u\bad_questions
+  unidades criadas:     0
+  unidades atualizadas: 0
+  questões criadas:     0
+  questões atualizadas: 0
+  questões desativadas: 0
+
+Erros (sincronização não efetuada):
+  C:\Users\luizm\AppData\Local\Temp\tmpq6m72_6u\bad_questions\unit-99: pasta de unidade sem arquivo unit.yaml

@@ -1,0 +1,19 @@
+=== CT-008 | 09/12/2026 16:36:24 BRT | Situação: Passou ===
+Título: Expiração de sessão SSH por TTL (14 s aceito vs. 16 s recusado com TTL=15 s)
+Commit: 4d99ccd
+==============================================================================
+
+Sessão criada para 202601001 com TTL=15s.
+
+$ unicode status (aos 13.0s)
+exit_code: 0
+[stdout]
+Unidade: unit-01 (Nota: 0.5 / 1.0)
+QUESTÃO            TÍTULO                ESTADO    TENTATIVAS  PONTOS
+inverter-string    Inverter String       aprovada  1/3 (0)     0.5   
+soma-dois-numeros  Soma de Dois Números  pendente  0/3 (3)     0.0
+
+$ unicode status (aos 17.2s)
+exit_code: 2
+[stderr]
+Erro de autenticação: sessão inválida ou expirada

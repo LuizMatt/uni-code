@@ -1,0 +1,11 @@
+=== CT-027 | 09/12/2026 16:41:51 BRT | Situação: Passou ===
+Título: Recuperação atômica de tentativa órfã em estado running ao reiniciar o daemon
+Commit: 4d99ccd
+==============================================================================
+
+Antes da reinicialização do daemon (attempts): [{'number': 1, 'status': 'failed', 'finished_at': datetime.datetime(2026, 12, 9, 19, 41, 50, 991563, tzinfo=datetime.timezone.utc)}, {'number': 2, 'status': 'failed', 'finished_at': datetime.datetime(2026, 12, 9, 19, 41, 50, 991563, tzinfo=datetime.timezone.utc)}, {'number': 3, 'status': 'running', 'finished_at': None}]
+
+initialize_daemon_state() -> recovered=1, expired_sessions=0
+
+Depois (attempts): [{'number': 1, 'status': 'failed', 'has_fin': True}, {'number': 2, 'status': 'failed', 'has_fin': True}, {'number': 3, 'status': 'error', 'has_fin': True}]
+Depois (assignment): [{'state': 'exhausted', 'points': Decimal('0.0')}]

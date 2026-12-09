@@ -1,0 +1,16 @@
+=== CT-009 | 09/12/2026 16:36:26 BRT | Situação: Passou ===
+Título: Sessão SSH é destruída imediatamente no logout e token revogado não funciona mais
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode status (durante sessão ativa)
+exit_code: 0
+[stdout]
+Nenhuma questão sorteada até o momento. Use 'unicode start <unidade>' para iniciar.
+
+$ unicode status (reutilizando token após logout)
+exit_code: 2
+[stderr]
+Erro de autenticação: sessão inválida ou expirada
+
+SQL sessions após logout: [{'cnt': 0}]

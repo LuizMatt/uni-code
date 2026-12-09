@@ -1,0 +1,13 @@
+=== CT-012 | 09/12/2026 16:39:01 BRT | Situação: Passou ===
+Título: Repetir unicode start na mesma unidade mantém exatamente as mesmas questões (idempotência)
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode start unit-01 (2ª chamada - mesma sessão)
+exit_code: 0
+[stdout]
+Unidade unit-01 (sorteio ativo recuperado):
+  - fatorial: Cálculo de Fatorial [pendente, tentativas restantes: 3/3] -> unit-01/fatorial/solution.py
+  - inverter-string: Inverter String [pendente, tentativas restantes: 3/3] -> unit-01/inverter-string/solution.py
+
+SQL assignments: [{'id': 7, 'slug': 'fatorial', 'state': 'pending'}, {'id': 8, 'slug': 'inverter-string', 'state': 'pending'}]

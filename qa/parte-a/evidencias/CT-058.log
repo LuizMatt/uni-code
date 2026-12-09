@@ -1,0 +1,14 @@
+=== CT-058 | 09/12/2026 16:49:31 BRT | Situação: Passou ===
+Título: Trilha audit_log inacessível via Painel Web (404) e consultável apenas via SQL (PM11/D01)
+Commit: 4d99ccd
+==============================================================================
+
+$ GET /api/audit -> HTTP 404 | {"detail":"Endpoint não encontrado."}
+
+$ GET /api/audit_log -> HTTP 404 | {"detail":"Endpoint não encontrado."}
+
+$ psql (unicode_panel) SELECT audit_log LIMIT 5:
+[{'id': 6, 'actor': 'admin@unicode.local', 'action': 'update_student'}, {'id': 5, 'actor': 'admin@unicode.local', 'action': 'create_student'}, {'id': 4, 'actor': 'seed', 'action': 'draw_assignments'}, {'id': 3, 'actor': 'seed', 'action': 'draw_assignments'}, {'id': 2, 'actor': 'seed', 'action': 'draw_assignments'}]
+
+$ psql (unicode_daemon) DELETE FROM audit_log:
+InsufficientPrivilege: permission denied for table audit_log

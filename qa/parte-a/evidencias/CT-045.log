@@ -1,0 +1,23 @@
+=== CT-045 | 09/12/2026 16:43:10 BRT | Situação: Passou ===
+Título: Exportação de notas CSV via CLI Admin (stdout, arquivo --output e unidade inexistente)
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-admin export-notas unit-01
+exit_code: 0
+[stdout]
+matricula,email,nome,turma,unidade,pontos
+202601001,lucas.silva@aluno.dev,Lucas Silva,TURMA-A,unit-01,0.5
+202601002,beatriz.mendes@aluno.dev,Beatriz Mendes,TURMA-A,unit-01,0.0
+202601003,rodrigo.souza@aluno.dev,Rodrigo Souza,TURMA-A,unit-01,0.0
+202601004,camila.rocha@aluno.dev,Camila Rocha,TURMA-B,unit-01,0.0
+
+$ unicode-admin export-notas unit-01 --output notas.csv
+exit_code: 0
+[stdout]
+Notas exportadas para C:\Users\luizm\AppData\Local\Temp\tmpq6m72_6u\notas.csv (4 aluno(s)).
+
+$ unicode-admin export-notas unit-99
+exit_code: 1
+[stderr]
+Erro: Unidade 'unit-99' não encontrada.

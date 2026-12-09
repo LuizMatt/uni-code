@@ -1,0 +1,31 @@
+=== CT-015 | 09/12/2026 16:39:05 BRT | Situação: Passou ===
+Título: Execução de testes locais públicos via unicode test não consome tentativas oficiais
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode test fatorial (template inicial)
+exit_code: 1
+[stdout]
+Execução local de exemplos públicos para 'fatorial' (não consome tentativa):
+[FALHA] Exemplo 1 falhou: assert fatorial(0) == 1
+
+Resultado local: FALHOU (0/2 exemplos passaram)
+
+$ unicode test fatorial (solução correta)
+exit_code: 0
+[stdout]
+Execução local de exemplos públicos para 'fatorial' (não consome tentativa):
+[OK] Exemplo 1: assert fatorial(0) == 1
+  [OK] Exemplo 2: assert fatorial(5) == 120
+
+Resultado local: PASSOU (2/2 exemplos públicos passaram)
+
+$ unicode status --unidade unit-01
+exit_code: 0
+[stdout]
+Unidade: unit-01 (Nota: 0.0 / 1.0)
+QUESTÃO          TÍTULO               ESTADO    TENTATIVAS  PONTOS
+fatorial         Cálculo de Fatorial  pendente  0/3 (3)     0.0   
+inverter-string  Inverter String      pendente  0/3 (3)     0.0
+
+SQL attempts count: [{'cnt': 0}]

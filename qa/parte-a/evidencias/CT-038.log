@@ -1,0 +1,22 @@
+=== CT-038 | 09/12/2026 16:42:59 BRT | Situação: Passou ===
+Título: Importação CSV executa upsert quando dados mudam e ignora sem erro quando idênticos
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-admin import-alunos upsert.csv (1ª execução - atualização)
+exit_code: 0
+[stdout]
+Importação de upsert.csv
+  criados:     0
+  atualizados: 1
+  sem mudança: 0
+  rejeitados:  0
+
+$ unicode-admin import-alunos upsert.csv (2ª execução - idempotente)
+exit_code: 0
+[stdout]
+Importação de upsert.csv
+  criados:     0
+  atualizados: 0
+  sem mudança: 1
+  rejeitados:  0

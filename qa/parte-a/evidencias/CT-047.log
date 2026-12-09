@@ -1,0 +1,7 @@
+=== CT-047 | 09/12/2026 16:49:28 BRT | Situação: Passou ===
+Título: Autenticação HTTP Basic aceita credencial do professor com e-mail em maiúsculas (200)
+Commit: 4d99ccd
+==============================================================================
+
+$ GET /api/auth/me (Basic ADMIN@UNICODE.LOCAL) -> HTTP 200
+{"email":"admin@unicode.local"}

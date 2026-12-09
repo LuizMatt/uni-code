@@ -1,0 +1,10 @@
+=== CT-043 | 09/12/2026 16:43:06 BRT | Situação: Passou ===
+Título: Isolamento do reset administrativo: resetar um aluno não afeta outros alunos da turma
+Commit: 4d99ccd
+==============================================================================
+
+Snapshot 202601001 ANTES do reset de 202601003:
+[{'id': 1, 'question_id': 1, 'state': 'passed', 'points': Decimal('0.5'), 'round': 1}, {'id': 2, 'question_id': 5, 'state': 'pending', 'points': Decimal('0.0'), 'round': 1}]
+
+Snapshot 202601001 DEPOIS do reset de 202601003:
+[{'id': 1, 'question_id': 1, 'state': 'passed', 'points': Decimal('0.5'), 'round': 1}, {'id': 2, 'question_id': 5, 'state': 'pending', 'points': Decimal('0.0'), 'round': 1}]

@@ -1,0 +1,23 @@
+=== CT-036 | 09/12/2026 16:42:56 BRT | Situação: Passou ===
+Título: Importação CSV válida cria alunos preservando zeros à esquerda e registra audit_log
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-admin import-alunos valido.csv
+exit_code: 0
+[stdout]
+Importação de valido.csv
+  criados:     1
+  atualizados: 0
+  sem mudança: 0
+  rejeitados:  0
+
+$ unicode-admin list-alunos --turma TURMA-C
+exit_code: 0
+[stdout]
+MATRÍCULA  EMAIL                NOME        TURMA  
+00555      novo.zero@aluno.dev  Aluno Zero  TURMA-C
+
+1 aluno(s)
+
+SQL audit_log: [{'actor': 'admin', 'action': 'import_csv'}]

@@ -1,0 +1,36 @@
+=== CT-050 | 09/12/2026 16:54:50 BRT | Situação: Passou ===
+Título: Dashboard do Painel Web (Chrome) exibe estatísticas da turma e unidades do seed
+Commit: 4d99ccd
+Navegador: Google Chrome (headless, 1280x800)
+==============================================================================
+
+URL: http://127.0.0.1:8000/
+Conteúdo renderizado:
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Visão Geral
+
+Status e métricas do sistema de submissões UniCode.
+
+Total de Alunos
+4
+Submissões Hoje
+6
+Questões Ativas
+5
+Taxa de Aprovação
+50%
+Unidades Cadastradas
+CÓDIGO	TÍTULO	QUESTÕES ATIVAS	ALUNOS QUE INICIARAM	MÉDIA DE PONTOS	AÇÕES
+unit-01	Unidade 1 - Introdução ao Python	5	3	0.17	
+Detalhes
+Exportar CSV
+Erro
+Credenciais inválidas.
+Sucesso
+Bem-vindo ao Painel do Professor!

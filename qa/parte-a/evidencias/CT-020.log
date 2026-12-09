@@ -1,0 +1,17 @@
+=== CT-020 | 09/12/2026 16:41:31 BRT | Situação: Passou ===
+Título: Submissão com 100% dos testes aprovados muda estado para passed e atribui 0,5 ponto
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode submit fatorial (solução 100% correta)
+exit_code: 0
+[stdout]
+Submissão: unit-01 / fatorial (tentativa 2/3)
+  resultado:            APROVADA
+  testes aprovados:     3/3
+  tentativas restantes: 0
+  estado da questão:    aprovada
+  pontos na questão:    0.5
+
+SQL assignment: [{'state': 'passed', 'points': Decimal('0.5')}]
+SQL grades_by_unit: [{'registration': '202601004', 'email': 'camila.rocha@aluno.dev', 'unit': 'unit-01', 'points': Decimal('0.5')}]

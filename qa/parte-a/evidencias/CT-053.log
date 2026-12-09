@@ -1,0 +1,15 @@
+=== CT-053 | 09/12/2026 16:49:29 BRT | Situação: Passou ===
+Título: Exportação de notas CSV pela API (/api/export.csv): sucesso (200), inexistente (404) e sem parâmetro (422)
+Commit: 4d99ccd
+==============================================================================
+
+$ GET /api/export.csv?unit=unit-01 -> HTTP 200
+matricula,email,nome,turma,unidade,pontos
+202601001,lucas.silva@aluno.dev,Lucas Silva,TURMA-A,unit-01,0.5
+202601002,beatriz.mendes@aluno.dev,Beatriz Mendes,TURMA-A,unit-01,0.0
+202601003,rodrigo.souza@aluno.dev,Rodrigo Souza,TURMA-A,unit-01,0.0
+202601004,camila.rocha@aluno.dev,Camila Rocha,TURMA-B,unit-01,0.0
+
+$ GET /api/export.csv?unit=unit-99 -> HTTP 404 | {"detail":"Unidade 'unit-99' não encontrada."}
+
+$ GET /api/export.csv -> HTTP 422 | {"detail":[{"type":"missing","loc":["query","unit"],"msg":"Field required","input":null}]}

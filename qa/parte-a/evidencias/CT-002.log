@@ -1,0 +1,8 @@
+=== CT-002 | 09/12/2026 16:35:57 BRT | Situação: Passou ===
+Título: Login SSH aceita e-mail em maiúsculas sem diferenciar caixa (citext)
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-login (LUCAS.SILVA@ALUNO.DEV / 202601001, IP=198.51.100.11)
+exit_code: 0
+resultado: {'registration': '202601001', 'workspace': 'C:\\Users\\luizm\\Desktop\\projetos\\uni-code\\workspaces\\_qa_parte_a\\202601001'}

@@ -1,0 +1,11 @@
+=== CT-001 | 09/12/2026 16:35:56 BRT | Situação: Passou ===
+Título: Login SSH válido de aluno cadastrado cria sessão SHA-256 e registra auditoria
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-login (camila.rocha@aluno.dev / 202601004, IP=198.51.100.10)
+exit_code: 0
+workspace provisionado: C:\Users\luizm\Desktop\projetos\uni-code\workspaces\_qa_parte_a\202601004
+sessions (durante): [{'student_registration': '202601004', 'hash_len': 32, 'ttl_s': 14400}]
+sessions (após logout): [{'cnt': 0}]
+audit_log: [{'actor': 'student:202601004', 'action': 'create_session'}, {'actor': 'student:202601004', 'action': 'login'}, {'actor': 'student:202601004', 'action': 'logout'}]

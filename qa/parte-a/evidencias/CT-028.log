@@ -1,0 +1,17 @@
+=== CT-028 | 09/12/2026 16:42:00 BRT | Situação: Falhou ===
+Título: Valor limite de timeout da sandbox: 9 s (um passo abaixo do limite de 10 s da spec)
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode submit maior-de-tres (time.sleep(9) no default entregue)
+exit_code: 1
+[stdout]
+Submissão: unit-01 / maior-de-tres (tentativa 1/3)
+  resultado:            ERRO
+  testes aprovados:     0/0
+  tentativas restantes: 2
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  categoria do erro:    TimeoutError
+
+SQL attempts: [{'number': 1, 'status': 'error'}]

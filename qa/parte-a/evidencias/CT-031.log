@@ -1,0 +1,25 @@
+=== CT-031 | 09/12/2026 16:42:22 BRT | Situação: Passou ===
+Título: Valor limite de memória da sandbox: ~180 MB aceito vs. ~300 MB morto por OOM (limite 256 MB)
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode submit inverter-string (alocação ~150 MB)
+exit_code: 0
+[stdout]
+Submissão: unit-01 / inverter-string (tentativa 1/3)
+  resultado:            APROVADA
+  testes aprovados:     3/3
+  tentativas restantes: 0
+  estado da questão:    aprovada
+  pontos na questão:    0.5
+
+$ unicode submit maior-de-tres (alocação ~300 MB > 256 MB)
+exit_code: 1
+[stdout]
+Submissão: unit-01 / maior-de-tres (tentativa 1/3)
+  resultado:            ERRO
+  testes aprovados:     0/0
+  tentativas restantes: 2
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  categoria do erro:    MemoryError

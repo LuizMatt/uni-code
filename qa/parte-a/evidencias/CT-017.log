@@ -1,0 +1,7 @@
+=== CT-017 | 09/12/2026 16:39:07 BRT | Situação: Passou ===
+Título: Confirmação de janela de avaliação nula (opens_at/closes_at) sem bloqueio por horário
+Commit: 4d99ccd
+==============================================================================
+
+$ psql -c "SELECT code, title, opens_at, closes_at FROM units WHERE code = 'unit-01';"
+[{'code': 'unit-01', 'title': 'Unidade 1 - Introdução ao Python', 'opens_at': None, 'closes_at': None}]

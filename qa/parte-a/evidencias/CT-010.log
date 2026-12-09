@@ -1,0 +1,14 @@
+=== CT-010 | 09/12/2026 16:36:28 BRT | Situação: Passou ===
+Título: CLI do aluno bloqueia comandos sem UNICODE_SESSION ou com token forjado
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode status (sem UNICODE_SESSION)
+exit_code: 2
+[stderr]
+Erro: variável UNICODE_SESSION não definida (sessão não iniciada).
+
+$ unicode status (UNICODE_SESSION=token-forjado-invalido-123)
+exit_code: 2
+[stderr]
+Erro de autenticação: sessão inválida ou expirada

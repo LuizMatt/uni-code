@@ -1,0 +1,17 @@
+=== CT-026 | 09/12/2026 16:41:49 BRT | Situação: Passou ===
+Título: Submissão com erro de sintaxe Python resulta em status error e consome 1 tentativa
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode submit fatorial (SyntaxError)
+exit_code: 1
+[stdout]
+Submissão: unit-01 / fatorial (tentativa 1/3)
+  resultado:            ERRO
+  testes aprovados:     0/0
+  tentativas restantes: 2
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  categoria do erro:    SyntaxError
+
+SQL attempts: [{'number': 1, 'status': 'error'}]

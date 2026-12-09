@@ -1,0 +1,19 @@
+=== CT-011 | 09/12/2026 16:39:00 BRT | Situação: Passou ===
+Título: Primeiro acesso a uma unidade sorteia 2 de 5 questões e provisiona workspace sem test_eval.py
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode start unit-01 (202601004)
+exit_code: 0
+[stdout]
+Unidade unit-01 iniciada (novo sorteio realizado):
+  - fatorial: Cálculo de Fatorial [pendente, tentativas restantes: 3/3] -> unit-01/fatorial/solution.py
+  - inverter-string: Inverter String [pendente, tentativas restantes: 3/3] -> unit-01/inverter-string/solution.py
+
+Arquivos em C:\Users\luizm\Desktop\projetos\uni-code\workspaces\_qa_parte_a\202601004\unit-01:
+  - fatorial\README.md
+  - fatorial\solution.py
+  - inverter-string\README.md
+  - inverter-string\solution.py
+
+SQL assignments (202601004): [{'id': 7, 'slug': 'fatorial', 'state': 'pending', 'points': Decimal('0.0'), 'round': 1}, {'id': 8, 'slug': 'inverter-string', 'state': 'pending', 'points': Decimal('0.0'), 'round': 1}]

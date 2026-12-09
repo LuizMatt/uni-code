@@ -1,0 +1,18 @@
+=== CT-049 | 09/12/2026 16:54:49 BRT | Situação: Passou ===
+Título: Login no Painel Web (Chrome): erro com senha inválida e acesso com credencial do professor
+Commit: 4d99ccd
+Navegador: Google Chrome (headless, 1280x800)
+==============================================================================
+
+URL após falha: http://127.0.0.1:8000/login
+Texto visível na falha (trecho): >
+Painel do Professor
+
+UniCode — Acesso Administrativo
+
+Email do Administrador
+Senha
+Entrar no Painel
+Erro
+Credenciais inválidas.
+URL após login válido: http://127.0.0.1:8000/

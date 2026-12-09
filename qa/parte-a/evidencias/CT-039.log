@@ -1,0 +1,18 @@
+=== CT-039 | 09/12/2026 16:43:00 BRT | Situação: Passou ===
+Título: Importação CSV com colisão de e-mail (case-insensitive) rejeita só a linha conflitante
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-admin import-alunos colisao.csv
+exit_code: 1
+[stdout]
+Importação de colisao.csv
+  criados:     1
+  atualizados: 0
+  sem mudança: 0
+  rejeitados:  1
+
+Erros (linhas não importadas):
+  linha 2: email lucas.silva@aluno.dev já pertence a outra matrícula
+
+SQL students: [{'registration': '202699902'}]

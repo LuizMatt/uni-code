@@ -1,0 +1,7 @@
+=== CT-055 | 09/12/2026 16:49:30 BRT | Situação: Falhou ===
+Título: Exclusão de aluno via API (DELETE /api/students/{registration}) contra PostgreSQL real
+Commit: 4d99ccd
+==============================================================================
+
+$ DELETE /api/students/202688001 (Basic admin@unicode.local) -> HTTP 500
+Internal Server Error

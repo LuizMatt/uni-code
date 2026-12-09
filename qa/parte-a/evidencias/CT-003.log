@@ -1,0 +1,15 @@
+=== CT-003 | 09/12/2026 16:35:58 BRT | Situação: Passou ===
+Título: Login SSH com e-mail não cadastrado é recusado sem criar sessão
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-login (nao.existe@aluno.dev / 202601001)
+exit_code: 1
+[stdout]
+=== UniCode — Ambiente de Questões ===
+Email: Matrícula:
+[stderr]
+Erro: credenciais inválidas.
+
+SQL sessions count: [{'cnt': 0}]
+SQL audit_log: [{'actor': 'ip:198.51.100.12', 'action': 'login_failed'}]

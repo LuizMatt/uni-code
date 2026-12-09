@@ -1,0 +1,12 @@
+=== CT-048 | 09/12/2026 16:49:29 BRT | Situação: Passou ===
+Título: Credenciais de aluno são recusadas em todos os endpoints do painel web (401)
+Commit: 4d99ccd
+==============================================================================
+
+$ GET /api/overview (Basic aluno) -> HTTP 401 | {"detail":"Credenciais inválidas."}
+
+$ GET /api/students/202601002 (Basic aluno) -> HTTP 401 | {"detail":"Credenciais inválidas."}
+
+$ GET /api/export.csv?unit=unit-01 (Basic aluno) -> HTTP 401 | {"detail":"Credenciais inválidas."}
+
+$ POST /api/students (Basic aluno) -> HTTP 401 | {"detail":"Credenciais inválidas."}

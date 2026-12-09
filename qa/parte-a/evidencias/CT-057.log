@@ -1,0 +1,14 @@
+=== CT-057 | 09/12/2026 16:49:34 BRT | Situação: Passou ===
+Título: Isolamento horizontal: aluno não vê nem submete questões/dados de outro aluno (PM05)
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode status (como 202601004)
+exit_code: 0
+[stdout]
+Nenhuma questão sorteada até o momento. Use 'unicode start <unidade>' para iniciar.
+
+$ unicode submit soma-dois-numeros (questão de 202601001, como 202601004)
+exit_code: 1
+[stderr]
+Erro: arquivo de avaliação não encontrado para 'workspaces/soma-dois-numeros'

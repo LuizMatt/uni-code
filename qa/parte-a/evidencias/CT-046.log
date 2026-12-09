@@ -1,0 +1,10 @@
+=== CT-046 | 09/12/2026 16:49:28 BRT | Situação: Passou ===
+Título: Autenticação HTTP Basic da API recusa ausência de header, scheme Bearer e senha errada (401)
+Commit: 4d99ccd
+==============================================================================
+
+$ GET /api/auth/me (sem Authorization) -> HTTP 401 | {"detail":"Credenciais inválidas."}
+
+$ GET /api/auth/me (Bearer abc) -> HTTP 401 | {"detail":"Credenciais inválidas."}
+
+$ GET /api/auth/me (Basic senha errada) -> HTTP 401 | {"detail":"Credenciais inválidas."}

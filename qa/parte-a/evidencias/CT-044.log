@@ -1,0 +1,14 @@
+=== CT-044 | 09/12/2026 16:43:07 BRT | Situação: Passou ===
+Título: Reset administrativo para aluno sem sorteio ativo ou matrícula inexistente é recusado
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-admin reset 202601004 --unidade unit-01
+exit_code: 1
+[stderr]
+Erro: aluno '202601004' não possui sorteio ativo na unidade 'unit-01'
+
+$ unicode-admin reset 9999999 --unidade unit-01
+exit_code: 1
+[stderr]
+Erro: aluno '9999999' não encontrado

@@ -1,0 +1,12 @@
+=== CT-056 | 09/12/2026 16:49:32 BRT | Situação: Passou ===
+Título: Professor não pode autenticar via SSH nem usar CLI de aluno (PM01/PM02/PM04)
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-login (admin@unicode.local / change-me-in-prod)
+exit_code: 1
+[stdout]
+=== UniCode — Ambiente de Questões ===
+Email: Matrícula:
+[stderr]
+Erro: credenciais inválidas.

@@ -1,0 +1,18 @@
+=== CT-037 | 09/12/2026 16:42:57 BRT | Situação: Passou ===
+Título: Importação CSV com linha inválida rejeita só a linha (savepoint) sem abortar o restante
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-admin import-alunos parcial.csv
+exit_code: 1
+[stdout]
+Importação de parcial.csv
+  criados:     1
+  atualizados: 0
+  sem mudança: 0
+  rejeitados:  1
+
+Erros (linhas não importadas):
+  linha 3: email inválido
+
+SQL students (00777/00888): [{'registration': '00777'}]

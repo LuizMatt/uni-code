@@ -1,0 +1,11 @@
+=== CT-021 | 09/12/2026 16:41:32 BRT | Situação: Passou ===
+Título: Transição proibida: nova submissão em questão já aprovada (passed) é recusada
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode submit fatorial (após aprovação)
+exit_code: 1
+[stderr]
+Erro: questão 'fatorial' já foi aprovada
+
+SQL attempts count: [{'cnt': 2}]

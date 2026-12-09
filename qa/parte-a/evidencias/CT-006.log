@@ -1,0 +1,18 @@
+=== CT-006 | 09/12/2026 16:36:01 BRT | Situação: Falhou ===
+Título: Login SSH de aluno com matrícula trancada (202601099 / Marcos Lima) — verificação D05
+Commit: 4d99ccd
+==============================================================================
+
+$ psql -c "SELECT * FROM students WHERE registration = '202601099';"
+rows: []
+
+$ psql -c "SELECT column_name FROM information_schema.columns WHERE table_name='students';"
+[{'column_name': 'registration'}, {'column_name': 'email'}, {'column_name': 'name'}, {'column_name': 'class_group'}, {'column_name': 'created_at'}]
+
+$ unicode-login (marcos.lima@aluno.dev / 202601099)
+exit_code: 1
+[stdout]
+=== UniCode — Ambiente de Questões ===
+Email: Matrícula:
+[stderr]
+Erro: credenciais inválidas.

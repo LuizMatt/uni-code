@@ -1,0 +1,11 @@
+=== CT-023 | 09/12/2026 16:41:41 BRT | Situação: Passou ===
+Título: Transição proibida: 4ª tentativa em questão esgotada (exhausted) é recusada
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode submit inverter-string (4ª tentativa)
+exit_code: 1
+[stderr]
+Erro: limite de 3 tentativas já esgotado para a questão 'inverter-string'
+
+SQL attempts count: [{'cnt': 3}]

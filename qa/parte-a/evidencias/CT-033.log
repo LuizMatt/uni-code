@@ -1,0 +1,9 @@
+=== CT-033 | 09/12/2026 16:47:59 BRT | Situação: Passou ===
+Título: Isolamento de rede (--network none) e filesystem somente leitura na sandbox
+Commit: 4d99ccd
+==============================================================================
+
+$ docker run --rm --network none --read-only --cap-drop ALL --user 1000:1000 unicode-sandbox:latest
+exit_code: 0
+[stdout]
+{'net': 'BLOCKED: [Errno 101] Network is unreachable', 'fs': "BLOCKED: [Errno 30] Read-only file system: '/hack.txt'"}

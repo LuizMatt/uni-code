@@ -1,0 +1,15 @@
+=== CT-042 | 09/12/2026 16:43:05 BRT | Situação: Passou ===
+Título: Reset administrativo de unidade invalida sorteio, arquiva workspace, gera rodada 2 e preserva histórico
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-admin reset 202601003 --unidade unit-01
+exit_code: 0
+[stdout]
+Reset de sorteio para 202601003 (unit-01) - rodada 2
+  substituídas: maior-de-tres, soma-dois-numeros
+  novas:        fatorial, par-ou-impar
+
+SQL assignments (202601003): [{'round': 1, 'state': 'replaced', 'points': Decimal('0.0'), 'slug': 'maior-de-tres'}, {'round': 1, 'state': 'replaced', 'points': Decimal('0.0'), 'slug': 'soma-dois-numeros'}, {'round': 2, 'state': 'pending', 'points': Decimal('0.0'), 'slug': 'fatorial'}, {'round': 2, 'state': 'pending', 'points': Decimal('0.0'), 'slug': 'par-ou-impar'}]
+SQL attempts count: [{'cnt': 3}]
+SQL audit_log: [{'actor': 'admin', 'action': 'reset_assignments'}]

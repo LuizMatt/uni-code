@@ -1,0 +1,16 @@
+=== CT-025 | 09/12/2026 16:41:44 BRT | Situação: Passou ===
+Título: Transição proibida: submissão em questão substituída (replaced) após reset administrativo
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-admin reset 202601003 --unidade unit-01
+exit_code: 0
+[stdout]
+Reset de sorteio para 202601003 (unit-01) - rodada 2
+  substituídas: fatorial, maior-de-tres
+  novas:        inverter-string, soma-dois-numeros
+
+$ unicode submit fatorial (substituída / replaced)
+exit_code: 1
+[stderr]
+Erro: arquivo de avaliação não encontrado para 'workspaces/fatorial'

@@ -1,0 +1,14 @@
+=== CT-040 | 09/12/2026 16:43:02 BRT | Situação: Passou ===
+Título: Importação CSV recusa arquivo vazio (0 bytes) e arquivo não-UTF-8 com exit 2
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-admin import-alunos vazio.csv (0 bytes)
+exit_code: 2
+[stderr]
+Erro fatal no formato do CSV: arquivo vazio
+
+$ unicode-admin import-alunos invalido_utf8.csv
+exit_code: 2
+[stderr]
+Erro fatal: o arquivo não está codificado em UTF-8.

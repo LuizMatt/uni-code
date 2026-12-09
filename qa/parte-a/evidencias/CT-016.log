@@ -1,0 +1,33 @@
+=== CT-016 | 09/12/2026 16:39:07 BRT | Situação: Falhou ===
+Título: Verificação do comando unicode view citado na especificação RF03
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode --help
+exit_code: 0
+[stdout]
+Usage: -c [OPTIONS] COMMAND [ARGS]...                                         
+                                                                               
+ UniCode - Ferramenta de linha de comando do aluno.                            
+                                                                               
+┌─ Options ───────────────────────────────────────────────────────────────────┐
+│ --help          Show this message and exit.                                 │
+└─────────────────────────────────────────────────────────────────────────────┘
+┌─ Commands ──────────────────────────────────────────────────────────────────┐
+│ start   Realiza ou recupera o sorteio de questões da unidade e prepara a    │
+│         pasta.                                                              │
+│ status  Mostra questões sorteadas, tentativas usadas/restantes e pontuação. │
+│ submit  Envia solution.py ao daemon e avalia nos testes ocultos (consome 1  │
+│         tentativa).                                                         │
+│ test    Roda apenas os exemplos públicos localmente (não consome            │
+│         tentativa).                                                         │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+$ unicode view soma-dois-numeros
+exit_code: 2
+[stderr]
+Usage: -c [OPTIONS] COMMAND [ARGS]...
+Try '-c --help' for help.
+┌─ Error ─────────────────────────────────────────────────────────────────────┐
+│ No such command 'view'.                                                     │
+└─────────────────────────────────────────────────────────────────────────────┘

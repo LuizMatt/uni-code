@@ -1,0 +1,9 @@
+=== CT-024 | 09/12/2026 16:41:42 BRT | Situação: Passou ===
+Título: Submissão para questão não sorteada para o aluno é recusada
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode submit maior-de-tres --arquivo tmp_unassigned.py
+exit_code: 1
+[stderr]
+Erro: arquivo de avaliação não encontrado para '202601004/maior-de-tres'

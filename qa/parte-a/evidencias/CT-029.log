@@ -1,0 +1,18 @@
+=== CT-029 | 09/12/2026 16:42:07 BRT | Situação: Passou ===
+Título: Valor limite de timeout da sandbox: 10 s (exatamente na fronteira de RNF03/D03)
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode submit maior-de-tres (time.sleep(10))
+exit_code: 1
+[stdout]
+Submissão: unit-01 / maior-de-tres (tentativa 2/3)
+  resultado:            ERRO
+  testes aprovados:     0/0
+  tentativas restantes: 1
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  categoria do erro:    TimeoutError
+
+$ docker ps -a --filter ancestor=unicode-sandbox:latest
+exit_code: 0

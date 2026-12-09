@@ -1,0 +1,14 @@
+=== CT-054 | 09/12/2026 16:49:30 BRT | Situação: Passou ===
+Título: CRUD de alunos via API: criar (201), conflito de e-mail/matrícula (409), e-mail inválido (400) e atualizar (200/404)
+Commit: 4d99ccd
+==============================================================================
+
+$ POST /api/students (novo) -> HTTP 201 | {"registration":"202688001","email":"api.novo@aluno.dev","name":"API Novo","class_group":"TURMA-A"}
+
+$ POST /api/students (conflito caixa alta) -> HTTP 409 | {"detail":"email 'api.novo@aluno.dev' já cadastrado"}
+
+$ POST /api/students (e-mail inválido) -> HTTP 400 | {"detail":"email inválido"}
+
+$ PUT /api/students/202688001 -> HTTP 200 | {"registration":"202688001","email":"api.novo@aluno.dev","name":"API Atualizado","class_group":"TURMA-B"}
+
+$ PUT /api/students/999999 -> HTTP 404 | {"detail":"aluno '999999' não encontrado"}

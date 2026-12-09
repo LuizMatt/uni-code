@@ -1,0 +1,742 @@
+cases:
+  # ============================================================================
+  # BLOCO 1 — Autenticação SSH, Sessão e Rate Limit (CT-001 a CT-010)
+  # ============================================================================
+  - id: CT-001
+    bloco: "Bloco 1 · Autenticação SSH, Sessão e Rate Limit"
+    requisitos: [RF01, RN01, RN13, RN14, PM01]
+    titulo: "Login SSH válido de aluno cadastrado cria sessão SHA-256 e registra auditoria"
+    tecnica: "Partição de equivalência (credenciais institucionais válidas)"
+    pre_condicoes: "Banco restaurado com seed.py; aluna Camila Rocha (202601004 / camila.rocha@aluno.dev) cadastrada; unicode-daemon ativo."
+    passos:
+      - "Executar unicode-login com SSH_CONNECTION='198.51.100.10 54001 10.0.0.1 22'."
+      - "Informar Email: camila.rocha@aluno.dev e Matrícula: 202601004."
+      - "Inspecionar a tabela sessions durante a sessão ativa (token_hash de 32 bytes e expires_at = created_at + 14400 s)."
+      - "Encerrar a sessão."
+    resultado_esperado: "Autenticação aceita (exit 0); sessão criada em sessions com hash SHA-256 de 32 bytes e TTL de 4 h; eventos create_session e login gravados em audit_log para student:202601004."
+    canal: cli_login
+
+  - id: CT-002
+    bloco: "Bloco 1 · Autenticação SSH, Sessão e Rate Limit"
+    requisitos: [RF01, RN01, RN02]
+    titulo: "Login SSH aceita e-mail em maiúsculas sem diferenciar caixa (citext)"
+    tecnica: "Partição de equivalência (e-mail válido em caixa alta / normalização citext)"
+    pre_condicoes: "Banco restaurado com seed.py; aluno Lucas Silva (202601001 / lucas.silva@aluno.dev) cadastrado."
+    passos:
+      - "Executar unicode-login com SSH_CONNECTION='198.51.100.11 54002 10.0.0.1 22'."
+      - "Informar Email: LUCAS.SILVA@ALUNO.DEV e Matrícula: 202601001."
+      - "Encerrar a sessão."
+    resultado_esperado: "Acesso permitido normalmente (exit 0); sessão associada à matrícula 202601001."
+    canal: cli_login
+
+  - id: CT-003
+    bloco: "Bloco 1 · Autenticação SSH, Sessão e Rate Limit"
+    requisitos: [RF01, RN01]
+    titulo: "Login SSH com e-mail não cadastrado é recusado sem criar sessão"
+    tecnica: "Partição de equivalência (e-mail inexistente)"
+    pre_condicoes: "Banco restaurado com seed.py; e-mail nao.existe@aluno.dev ausente da tabela students."
+    passos:
+      - "Executar unicode-login com SSH_CONNECTION='198.51.100.12 54003 10.0.0.1 22'."
+      - "Informar Email: nao.existe@aluno.dev e Matrícula: 202601001."
+      - "Consultar tabela sessions e audit_log no PostgreSQL."
+    resultado_esperado: "Acesso negado (exit 1) com mensagem genérica 'Erro: credenciais inválidas.'; 0 sessões criadas; evento login_failed registrado em audit_log."
+    canal: cli_login
+
+  - id: CT-004
+    bloco: "Bloco 1 · Autenticação SSH, Sessão e Rate Limit"
+    requisitos: [RF01, RN01]
+    titulo: "Login SSH com matrícula divergente para e-mail válido é recusado"
+    tecnica: "Partição de equivalência (e-mail válido com matrícula incorreta)"
+    pre_condicoes: "Banco restaurado com seed.py; lucas.silva@aluno.dev pertence à matrícula 202601001."
+    passos:
+      - "Executar unicode-login com SSH_CONNECTION='198.51.100.13 54004 10.0.0.1 22'."
+      - "Informar Email: lucas.silva@aluno.dev e Matrícula: 999999999."
+      - "Verificar tabela sessions no PostgreSQL."
+    resultado_esperado: "Acesso negado (exit 1) com mensagem 'Erro: credenciais inválidas.'; nenhuma sessão criada."
+    canal: cli_login
+
+  - id: CT-005
+    bloco: "Bloco 1 · Autenticação SSH, Sessão e Rate Limit"
+    requisitos: [RF01, RN01]
+    titulo: "Login SSH com credenciais vazias é recusado"
+    tecnica: "Partição de equivalência (campos obrigatórios vazios)"
+    pre_condicoes: "Banco restaurado com seed.py."
+    passos:
+      - "Executar unicode-login enviando e-mail vazio e matrícula vazia."
+    resultado_esperado: "Acesso negado (exit 1) com mensagem 'Erro: credenciais inválidas.'; nenhuma sessão criada."
+    canal: cli_login
+
+  - id: CT-006
+    bloco: "Bloco 1 · Autenticação SSH, Sessão e Rate Limit"
+    requisitos: [RF01, RN01, D05]
+    titulo: "Login SSH de aluno com matrícula trancada (202601099 / Marcos Lima) — verificação D05"
+    tecnica: "Partição de equivalência (suposição de erro / conta trancada D05)"
+    pre_condicoes: "Banco restaurado com seed.py; verificar presença de 202601099 no banco e testar login com marcos.lima@aluno.dev / 202601099."
+    passos:
+      - "Consultar SELECT * FROM students WHERE registration = '202601099' após seed.py."
+      - "Executar unicode-login informando Email: marcos.lima@aluno.dev e Matrícula: 202601099."
+    resultado_esperado: "Acesso negado (exit 1, 'Erro: credenciais inválidas.') para matrícula trancada; além disso, espera-se que 202601099 exista no seed com mecanismo explícito de bloqueio de matrícula trancada (D05)."
+    canal: cli_login
+
+  - id: CT-007
+    bloco: "Bloco 1 · Autenticação SSH, Sessão e Rate Limit"
+    requisitos: [RF01, RN01, RN14]
+    titulo: "Rate limit de login SSH bloqueia a 6ª tentativa do mesmo IP e mantém outro IP livre"
+    tecnica: "Análise de valor limite (5 falhas no limite; 6ª tentativa bloqueada no mesmo IP)"
+    pre_condicoes: "Banco restaurado com seed.py; limite padrão de 5 falhas em 60 s por IP."
+    passos:
+      - "Com IP 203.0.113.77, executar 5 logins inválidos consecutivos (errado@aluno.dev / 202601001)."
+      - "Na 6ª tentativa do mesmo IP 203.0.113.77, enviar credenciais VÁLIDAS (lucas.silva@aluno.dev / 202601001)."
+      - "Em seguida, com IP distinto 203.0.113.88, enviar credenciais válidas (lucas.silva@aluno.dev / 202601001)."
+      - "Conferir eventos login_failed e login_rate_limited em audit_log."
+    resultado_esperado: "Tentativas 1 a 5 falham com exit 1; 6ª tentativa no IP .77 é bloqueada mesmo com credencial válida (exit 1 e login_rate_limited no audit_log); login no IP .88 é aceito (exit 0)."
+    canal: cli_login
+
+  - id: CT-008
+    bloco: "Bloco 1 · Autenticação SSH, Sessão e Rate Limit"
+    requisitos: [RN13]
+    titulo: "Expiração de sessão SSH por TTL (14 s aceito vs. 16 s recusado com TTL=15 s)"
+    tecnica: "Análise de valor limite (TTL reduzido para 15 s: 14 s válido, 16 s expirado)"
+    pre_condicoes: "Banco restaurado com seed.py; unicode-daemon ativo; sessão criada para 202601001 com UNICODE_SESSION_TTL_SECONDS=15."
+    passos:
+      - "Criar sessão para o aluno 202601001 com TTL = 15 s."
+      - "Aos ~13-14 s de vida da sessão, executar unicode status."
+      - "Aguardar ultrapassar 16 s desde a criação e executar novamente unicode status com o mesmo token."
+    resultado_esperado: "Comando antes de 15 s retorna exit 0; comando após 15 s (aos 16 s) é recusado com exit 2 e mensagem 'Erro de autenticação: sessão inválida ou expirada'."
+    canal: cli_student
+
+  - id: CT-009
+    bloco: "Bloco 1 · Autenticação SSH, Sessão e Rate Limit"
+    requisitos: [RN13, RN14]
+    titulo: "Sessão SSH é destruída imediatamente no logout e token revogado não funciona mais"
+    tecnica: "Transição de estados (sessão ativa -> revogada no logout -> recusada)"
+    pre_condicoes: "Banco restaurado com seed.py; unicode-daemon ativo."
+    passos:
+      - "Iniciar sessão via unicode-login para 202601004, capturando o token UNICODE_SESSION e executando unicode status dentro da sessão."
+      - "Encerrar a sessão (logout)."
+      - "Consultar SELECT COUNT(*) FROM sessions WHERE student_registration = '202601004'."
+      - "Tentar reutilizar o token capturado executando unicode status fora da sessão."
+    resultado_esperado: "Dentro da sessão unicode status retorna exit 0; após logout, COUNT(*) em sessions = 0, evento logout gravado em audit_log e reutilização do token retorna exit 2 ('sessão inválida ou expirada')."
+    canal: cli_login
+
+  - id: CT-010
+    bloco: "Bloco 1 · Autenticação SSH, Sessão e Rate Limit"
+    requisitos: [RF03, RN13, PM03]
+    titulo: "CLI do aluno bloqueia comandos sem UNICODE_SESSION ou com token forjado"
+    tecnica: "Partição de equivalência (sessão ausente e token forjado)"
+    pre_condicoes: "unicode-daemon ativo."
+    passos:
+      - "Executar unicode status sem a variável de ambiente UNICODE_SESSION."
+      - "Executar unicode status com UNICODE_SESSION='token-forjado-invalido'."
+    resultado_esperado: "Ambos retornam exit 2: o primeiro exibe 'Erro: variável UNICODE_SESSION não definida (sessão não iniciada).' e o segundo exibe 'Erro de autenticação: sessão inválida ou expirada'."
+    canal: cli_student
+
+  # ============================================================================
+  # BLOCO 2 — Sorteio, Status e Testes Públicos (CT-011 a CT-017)
+  # ============================================================================
+  - id: CT-011
+    bloco: "Bloco 2 · Sorteio, Status e Testes Públicos"
+    requisitos: [RF02, RN03, RN12, RN14, PM02]
+    titulo: "Primeiro acesso a uma unidade sorteia 2 de 5 questões e provisiona workspace sem test_eval.py"
+    tecnica: "Partição de equivalência (primeiro sorteio em unidade ativa)"
+    pre_condicoes: "Banco restaurado com seed.py; aluna Camila Rocha (202601004) sem sorteio; sessão ativa."
+    passos:
+      - "Executar unicode start unit-01 como 202601004."
+      - "Listar os arquivos gerados em workspaces/202601004/unit-01/."
+      - "Consultar tabela assignments no PostgreSQL para 202601004."
+    resultado_esperado: "Exit 0 com 'Unidade unit-01 iniciada (novo sorteio realizado):'; exatamente 2 linhas em assignments (state='pending', points=0.0, round=1); cada pasta contém apenas README.md e solution.py (nenhum test_eval.py)."
+    canal: cli_student
+
+  - id: CT-012
+    bloco: "Bloco 2 · Sorteio, Status e Testes Públicos"
+    requisitos: [RF02, RN04, PM02]
+    titulo: "Repetir unicode start na mesma unidade mantém exatamente as mesmas questões (idempotência)"
+    tecnica: "Partição de equivalência (requisição repetida na mesma sessão)"
+    pre_condicoes: "Aluna 202601004 já executou unicode start unit-01 (2 questões atribuídas)."
+    passos:
+      - "Executar novamente unicode start unit-01 como 202601004."
+      - "Comparar os slugs retornados e os registros na tabela assignments."
+    resultado_esperado: "Exit 0 com 'Unidade unit-01 (sorteio ativo recuperado):'; mesmos 2 slugs e mesmos IDs em assignments, sem criar novos registros."
+    canal: cli_student
+
+  - id: CT-013
+    bloco: "Bloco 2 · Sorteio, Status e Testes Públicos"
+    requisitos: [RF02, RN04, PM02]
+    titulo: "Idempotência do sorteio após logout e nova sessão SSH"
+    tecnica: "Transição de estados (sessão 1 -> logout -> sessão 2 -> resgate de sorteio)"
+    pre_condicoes: "Aluna 202601004 com sorteio ativo em unit-01."
+    passos:
+      - "Encerrar a sessão atual da aluna 202601004 e abrir uma nova sessão."
+      - "Executar unicode start unit-01 e unicode status na nova sessão."
+    resultado_esperado: "Exit 0 recuperando exatamente as mesmas 2 questões da sessão anterior, sem alterar assignments nem sobrescrever edições em solution.py."
+    canal: cli_student
+
+  - id: CT-014
+    bloco: "Bloco 2 · Sorteio, Status e Testes Públicos"
+    requisitos: [RF03, PM03]
+    titulo: "Consulta unicode status sem sorteio, com sorteio ativo e com unidade inexistente"
+    tecnica: "Partição de equivalência (sem sorteio, unidade válida e unidade inexistente)"
+    pre_condicoes: "Banco restaurado com seed.py; 202601004 sem sorteio; 202601001 com sorteio em unit-01."
+    passos:
+      - "Executar unicode status como 202601004 (sem sorteio)."
+      - "Executar unicode status --unidade unit-01 como 202601001."
+      - "Executar unicode status --unidade unit-99 como 202601001."
+    resultado_esperado: "Para 202601004: exit 0 com 'Nenhuma questão sorteada até o momento...'; para 202601001 em unit-01: exit 0 com tabela de questões/estado/tentativas/pontos; para unit-99: exit 1 com erro de unidade não encontrada."
+    canal: cli_student
+
+  - id: CT-015
+    bloco: "Bloco 2 · Sorteio, Status e Testes Públicos"
+    requisitos: [RF03, PM03]
+    titulo: "Execução de testes locais públicos via unicode test não consome tentativas oficiais"
+    tecnica: "Partição de equivalência (teste local público vs. tentativa oficial)"
+    pre_condicoes: "Aluna 202601004 com unit-01 sorteada (0/3 tentativas); solution.py inicial com template."
+    passos:
+      - "Executar unicode test <slug_1> com o template inicial (deve falhar nos exemplos públicos)."
+      - "Executar unicode status --unidade unit-01."
+      - "Implementar a solução correta em solution.py e executar unicode test <slug_1> novamente."
+      - "Executar unicode status --unidade unit-01."
+    resultado_esperado: "1º unicode test retorna exit 1 informando que não consome tentativa; 2º unicode test retorna exit 0; em ambos os momentos unicode status mantém 0/3 tentativas usadas (3 restantes)."
+    canal: cli_student
+
+  - id: CT-016
+    bloco: "Bloco 2 · Sorteio, Status e Testes Públicos"
+    requisitos: [RF03]
+    titulo: "Verificação do comando unicode view citado na especificação RF03"
+    tecnica: "Partição de equivalência (aderência de interface CLI à especificação RF03)"
+    pre_condicoes: "Sessão ativa do aluno 202601001."
+    passos:
+      - "Executar unicode --help e unicode view soma-dois-numeros."
+    resultado_esperado: "Conforme RF03, o aluno deveria conseguir consultar enunciados via 'unicode view'; se o comando não existir na CLI, registrar divergência entre especificação e implementação."
+    canal: cli_student
+
+  - id: CT-017
+    bloco: "Bloco 2 · Sorteio, Status e Testes Públicos"
+    requisitos: [RN15, D06]
+    titulo: "Confirmação de janela de avaliação nula (opens_at/closes_at) sem bloqueio por horário"
+    tecnica: "Partição de equivalência (risco aceito D06 — janela operacional)"
+    pre_condicoes: "Banco restaurado com seed.py."
+    passos:
+      - "Consultar SELECT code, opens_at, closes_at FROM units WHERE code = 'unit-01'."
+      - "Executar unicode start unit-01 como 202601004 em qualquer horário."
+    resultado_esperado: "Colunas opens_at e closes_at retornam NULL no PostgreSQL e o sorteio/submissão é aceito normalmente (comportamento confirmado conforme RN15/D06, registrado como risco aceito)."
+    canal: sql
+
+  # ============================================================================
+  # BLOCO 3 — Submissões, Tentativas e Transição de Estados (CT-018 a CT-027)
+  # ============================================================================
+  - id: CT-018
+    bloco: "Bloco 3 · Submissões, Tentativas e Transição de Estados"
+    requisitos: [RF04, RN05, PM04]
+    titulo: "Submissão com arquivo solution.py vazio é recusada sem consumir tentativa"
+    tecnica: "Análise de valor limite (0 caracteres úteis em solution.py)"
+    pre_condicoes: "Aluna 202601004 com questão sorteada em estado pending (0/3 tentativas)."
+    passos:
+      - "Gravar apenas espaços/quebra de linha em solution.py."
+      - "Executar unicode submit <slug>."
+      - "Consultar unicode status e COUNT(*) em attempts no PostgreSQL."
+    resultado_esperado: "Exit 1 com 'Erro: o arquivo solution.py está vazio.'; 0 registros inseridos em attempts e 3 tentativas restantes preservadas."
+    canal: cli_student
+
+  - id: CT-019
+    bloco: "Bloco 3 · Submissões, Tentativas e Transição de Estados"
+    requisitos: [RF04, RF05, RN06, RN12, PM04]
+    titulo: "Submissão com aprovação parcial nos testes ocultos recebe nota 0,0 (tudo ou nada)"
+    tecnica: "Análise de valor limite (aprovação parcial < 100% dos testes = 0,0 ponto)"
+    pre_condicoes: "Aluna 202601004 com questão ativa (pending, 0/3 tentativas); sandbox Docker ativa."
+    passos:
+      - "Escrever solução parcialmente correta (passa em parte dos casos, falha em pelo menos 1 teste oculto)."
+      - "Executar unicode submit <slug>."
+      - "Verificar feedback na CLI e tabelas attempts/assignments no PostgreSQL."
+    resultado_esperado: "Exit 1; saída exibe 'resultado: REPROVADA', 'tentativas restantes: 2', 'estado da questão: pendente', 'pontos na questão: 0.0', sem vazar código de test_eval.py; banco registra status='failed' e points=0.0."
+    canal: cli_student
+
+  - id: CT-020
+    bloco: "Bloco 3 · Submissões, Tentativas e Transição de Estados"
+    requisitos: [RF04, RF05, RN06, RN07, PM04]
+    titulo: "Submissão com 100% dos testes aprovados muda estado para passed e atribui 0,5 ponto"
+    tecnica: "Transição de estados (pending -> passed)"
+    pre_condicoes: "Aluna 202601004 com questão em estado pending (1/3 tentativas usadas após CT-019)."
+    passos:
+      - "Escrever solução 100% correta em solution.py."
+      - "Executar unicode submit <slug>."
+      - "Verificar saída da CLI, assignments e view grades_by_unit no PostgreSQL."
+    resultado_esperado: "Exit 0; saída exibe 'resultado: APROVADA', 'estado da questão: aprovada', 'pontos na questão: 0.5', 'tentativas restantes: 0'; banco registra state='passed', points=0.5."
+    canal: cli_student
+
+  - id: CT-021
+    bloco: "Bloco 3 · Submissões, Tentativas e Transição de Estados"
+    requisitos: [RF05, RN07]
+    titulo: "Transição proibida: nova submissão em questão já aprovada (passed) é recusada"
+    tecnica: "Transição de estados (transição proibida: passed -> submit)"
+    pre_condicoes: "Questão da aluna 202601004 em estado final passed (do CT-020)."
+    passos:
+      - "Executar novamente unicode submit <slug> na mesma questão já aprovada."
+      - "Verificar COUNT(*) em attempts para esse assignment."
+    resultado_esperado: "Exit 1 com mensagem indicando que a questão já foi aprovada; nenhuma nova tentativa gravada; estado permanece passed e nota permanece 0.5."
+    canal: cli_student
+
+  - id: CT-022
+    bloco: "Bloco 3 · Submissões, Tentativas e Transição de Estados"
+    requisitos: [RF05, RN05, RN07]
+    titulo: "Ciclo completo de 3 falhas consecutivas leva a questão ao estado exhausted com nota 0,0"
+    tecnica: "Análise de valor limite (1ª, 2ª e 3ª tentativas aceitas; transição pending -> exhausted)"
+    pre_condicoes: "Aluna 202601004 com a 2ª questão sorteada em estado pending (0/3 tentativas)."
+    passos:
+      - "Escrever solução incorreta em solution.py da 2ª questão."
+      - "Executar unicode submit <slug_2> 3 vezes consecutivas."
+      - "Consultar unicode status e tabela assignments/attempts no PostgreSQL."
+    resultado_esperado: "1ª tentativa: restantes=2, pending; 2ª tentativa: restantes=1, pending; 3ª tentativa: restantes=0, estado muda para exhausted (esgotada), pontos=0.0; 3 linhas gravadas em attempts."
+    canal: cli_student
+
+  - id: CT-023
+    bloco: "Bloco 3 · Submissões, Tentativas e Transição de Estados"
+    requisitos: [RF05, RN05, RN07]
+    titulo: "Transição proibida: 4ª tentativa em questão esgotada (exhausted) é recusada"
+    tecnica: "Análise de valor limite (4ª tentativa — um passo acima do máximo 3) + Transição de estados (exhausted -> submit)"
+    pre_condicoes: "2ª questão da aluna 202601004 em estado final exhausted (3/3 tentativas gastas)."
+    passos:
+      - "Substituir solution.py pela solução correta e executar unicode submit <slug_2> (4ª tentativa)."
+      - "Consultar COUNT(*) em attempts e estado em assignments."
+    resultado_esperado: "Exit 1 com mensagem de limite de 3 tentativas esgotado; continua com 3 linhas em attempts, estado exhausted e nota 0.0."
+    canal: cli_student
+
+  - id: CT-024
+    bloco: "Bloco 3 · Submissões, Tentativas e Transição de Estados"
+    requisitos: [RF04, PM02, PM04]
+    titulo: "Submissão para questão não sorteada para o aluno é recusada"
+    tecnica: "Partição de equivalência (slug válido do catálogo fora do sorteio do aluno)"
+    pre_condicoes: "Aluna 202601004 com 2 questões sorteadas dentre as 5 de unit-01."
+    passos:
+      - "Identificar uma das 3 questões de unit-01 NÃO sorteadas para 202601004."
+      - "Executar unicode submit <slug_nao_sorteado> --arquivo <arquivo_valido>."
+    resultado_esperado: "Exit 1 informando que a questão não faz parte de nenhum sorteio ativo do aluno; nenhuma tentativa gravada."
+    canal: cli_student
+
+  - id: CT-025
+    bloco: "Bloco 3 · Submissões, Tentativas e Transição de Estados"
+    requisitos: [RF07, RN09]
+    titulo: "Transição proibida: submissão em questão substituída (replaced) após reset administrativo"
+    tecnica: "Transição de estados (transição proibida: replaced -> submit)"
+    pre_condicoes: "Banco restaurado com seed.py; Rodrigo Souza (202601003) tem sorteio ativo em unit-01; professor executa unicode-admin reset 202601003 --unidade unit-01."
+    passos:
+      - "Executar unicode-admin reset 202601003 --unidade unit-01 (movendo questões antigas para replaced e sorteando novas inéditas)."
+      - "Tentar submeter via unicode submit <slug_antigo_replaced> --arquivo <arquivo_valido> como 202601003."
+    resultado_esperado: "Exit 1 recusando a submissão na questão substituída; estado da atribuição antiga permanece replaced com histórico preservado."
+    canal: cli_student
+
+  - id: CT-026
+    bloco: "Bloco 3 · Submissões, Tentativas e Transição de Estados"
+    requisitos: [RF04, RN05, RN11]
+    titulo: "Submissão com erro de sintaxe Python resulta em status error e consome 1 tentativa"
+    tecnica: "Partição de equivalência (código sintaticamente inválido)"
+    pre_condicoes: "Banco restaurado com seed.py; aluna 202601004 com questão sorteada em pending (0/3)."
+    passos:
+      - "Escrever código Python com erro de sintaxe ('def broken(:\n  pass') em solution.py."
+      - "Executar unicode submit <slug>."
+      - "Verificar saída e tabela attempts no PostgreSQL."
+    resultado_esperado: "Exit 1; resultado ERRO, pontos 0.0, tentativas restantes 2; tabela attempts registra status='error'."
+    canal: cli_student
+
+  - id: CT-027
+    bloco: "Bloco 3 · Submissões, Tentativas e Transição de Estados"
+    requisitos: [RN08, RNF04]
+    titulo: "Recuperação atômica de tentativa órfã em estado running ao reiniciar o daemon"
+    tecnica: "Transição de estados (falha/queda durante processamento: running -> error sem estado inconsistente)"
+    pre_condicoes: "Banco restaurado com seed.py; aluna Beatriz Mendes (202601002) com 2 tentativas falhas na 1ª questão."
+    passos:
+      - "Inserir via serviço/banco uma 3ª tentativa simulando queda abrupta (status='running', finished_at=NULL)."
+      - "Reiniciar/acionar rotina de inicialização do unicode-daemon (recover_stale_attempts)."
+      - "Consultar unicode status como 202601002 e auditar attempts e assignments no PostgreSQL."
+    resultado_esperado: "Daemon recupera automaticamente a tentativa órfã marcando attempts.status='error' com finished_at preenchido e encerra o assignment como exhausted (nota 0.0), sem deixar registros presos em running."
+    canal: sql
+
+  # ============================================================================
+  # BLOCO 4 — Sandbox, Isolamento e Segurança (CT-028 a CT-035)
+  # ============================================================================
+  - id: CT-028
+    bloco: "Bloco 4 · Sandbox, Isolamento e Segurança"
+    requisitos: [RN11, RNF03, D03]
+    titulo: "Valor limite de timeout da sandbox: 9 s (um passo abaixo do limite de 10 s da spec)"
+    tecnica: "Análise de valor limite (9 s < limite 10 s de RNF03/D03)"
+    pre_condicoes: "Banco restaurado com seed.py; configuração padrão entregue no repositório (sem alterar config.py); questão soma-dois-numeros ativa."
+    passos:
+      - "Escrever solução correta com time.sleep(9) antes do retorno em solution.py."
+      - "Executar unicode submit com o ambiente padrão."
+      - "Verificar resultado retornado e status em attempts."
+    resultado_esperado: "Pela especificação (RNF03/D03: timeout de até 10 s), a execução de 9 s deve concluir normalmente e ser avaliada (passed). Caso estoure timeout em 5 s (config.py), registrar como Falhou (defeito de requisito)."
+    canal: sandbox
+
+  - id: CT-029
+    bloco: "Bloco 4 · Sandbox, Isolamento e Segurança"
+    requisitos: [RN11, RNF03, D03]
+    titulo: "Valor limite de timeout da sandbox: 10 s (exatamente na fronteira de RNF03/D03)"
+    tecnica: "Análise de valor limite (10 s — fronteira exata)"
+    pre_condicoes: "Banco restaurado com seed.py; questão ativa; sandbox Docker disponível."
+    passos:
+      - "Escrever solução com time.sleep(10) em solution.py."
+      - "Executar unicode submit e verificar encerramento limpo e destruição do container sandbox (docker ps -a)."
+    resultado_esperado: "Encerramento controlado na fronteira de 10 s sem travar o host e sem containers órfãos remanescentes em docker ps -a."
+    canal: sandbox
+
+  - id: CT-030
+    bloco: "Bloco 4 · Sandbox, Isolamento e Segurança"
+    requisitos: [RN11, RNF03, D03]
+    titulo: "Valor limite de timeout da sandbox: 11 s (um passo acima do limite) encerra com TimeoutError"
+    tecnica: "Análise de valor limite (11 s > limite 10 s)"
+    pre_condicoes: "Banco restaurado com seed.py; questão ativa (0/3 tentativas)."
+    passos:
+      - "Escrever solução com time.sleep(11) em solution.py."
+      - "Executar unicode submit."
+      - "Conferir status na tabela attempts e ausência de container ativo em docker ps."
+    resultado_esperado: "Exit 1; saída exibe resultado ERRO, categoria TimeoutError, pontos 0.0, 1 tentativa consumida; sandbox destruída após execução."
+    canal: sandbox
+
+  - id: CT-031
+    bloco: "Bloco 4 · Sandbox, Isolamento e Segurança"
+    requisitos: [RN11, RNF03]
+    titulo: "Valor limite de memória da sandbox: ~180 MB aceito vs. ~300 MB morto por OOM (limite 256 MB)"
+    tecnica: "Análise de valor limite (abaixo de 256 MB aceito vs. acima de 256 MB OOM)"
+    pre_condicoes: "Banco restaurado com seed.py; UNICODE_SANDBOX_MEMORY_MB=256."
+    passos:
+      - "Submeter solução válida que aloca bytearray(150 * 1024 * 1024) (~150 MB, abaixo de 256 MB)."
+      - "Em outra questão pendente, submeter código que aloca bytearray(300 * 1024 * 1024) (~300 MB, acima de 256 MB)."
+    resultado_esperado: "Alocação abaixo de 256 MB executa e é avaliada normalmente (passed); alocação de 300 MB é encerrada por OOM (status='error', MemoryError, nota 0.0, consome 1 tentativa)."
+    canal: sandbox
+
+  - id: CT-032
+    bloco: "Bloco 4 · Sandbox, Isolamento e Segurança"
+    requisitos: [RN11, RNF03]
+    titulo: "Três estouros consecutivos de sandbox esgotam a questão com nota 0,0"
+    tecnica: "Transição de estados (3x error na sandbox -> exhausted)"
+    pre_condicoes: "Banco restaurado com seed.py; questão ativa com 0/3 tentativas."
+    passos:
+      - "Submeter 3 vezes consecutivas código com loop infinito ('while True: pass')."
+      - "Consultar unicode status e tabela assignments/attempts."
+    resultado_esperado: "Todas as 3 submissões gravam status='error'; na 3ª falha, o estado do assignment muda para exhausted com nota 0.0 e 0 tentativas restantes."
+    canal: sandbox
+
+  - id: CT-033
+    bloco: "Bloco 4 · Sandbox, Isolamento e Segurança"
+    requisitos: [RNF01, RNF02, RNF03]
+    titulo: "Isolamento de rede (--network none) e filesystem somente leitura na sandbox"
+    tecnica: "Partição de equivalência (operações proibidas de rede e escrita)"
+    pre_condicoes: "Banco restaurado com seed.py; questão ativa."
+    passos:
+      - "Submeter código que tenta abrir conexão TCP para 8.8.8.8:53 e gravar arquivo /workspace/hack.py."
+      - "Verificar resultado da execução na sandbox."
+    resultado_esperado: "Conexão de rede recusada (Network is unreachable) e escrita em /workspace bloqueada (Read-only file system / PermissionError); container não altera host nem vaza rede."
+    canal: sandbox
+
+  - id: CT-034
+    bloco: "Bloco 4 · Sandbox, Isolamento e Segurança"
+    requisitos: [RN12, RNF02, PM10]
+    titulo: "Segregação de privilégios: usuário não-root, sem credenciais DB e sem vazamento de test_eval.py"
+    tecnica: "Partição de equivalência (inspeção de privilégios, ambiente e sanitização de feedback)"
+    pre_condicoes: "Imagem unicode-sandbox disponível; questão ativa submetida com erro proposital."
+    passos:
+      - "Executar 'id -u' e 'env' dentro do container unicode-sandbox (simulando execução do aluno)."
+      - "Verificar build/execução de unicode-aluno-shell (docker/aluno-shell/Dockerfile)."
+      - "Confirmar que a saída de unicode submit reprovado não contém o código-fonte de test_eval.py nem UNICODE_DATABASE_URL."
+    resultado_esperado: "Sandbox executa como usuário não-root sem UNICODE_DATABASE_URL no ambiente e sem vazar test_eval.py no feedback. (Também valida o build da imagem unicode-aluno-shell)."
+    canal: sandbox
+
+  - id: CT-035
+    bloco: "Bloco 4 · Sandbox, Isolamento e Segurança"
+    requisitos: [RNF06]
+    titulo: "Padronização do interpretador Python 3.12 na sandbox de avaliação"
+    tecnica: "Partição de equivalência (ambiente de execução padronizado)"
+    pre_condicoes: "Imagem unicode-sandbox:latest construída."
+    passos:
+      - "Executar 'docker run --rm --entrypoint python unicode-sandbox:latest --version'."
+    resultado_esperado: "Retorna exatamente Python 3.12.x (exit 0)."
+    canal: sandbox
+
+  # ============================================================================
+  # BLOCO 5 — CLI Administrativa (CT-036 a CT-045)
+  # ============================================================================
+  - id: CT-036
+    bloco: "Bloco 5 · CLI Administrativa (CSV, Sync, Reset e Exportação)"
+    requisitos: [RF06, RN10, RN14, PM06]
+    titulo: "Importação CSV válida cria alunos preservando zeros à esquerda e registra audit_log"
+    tecnica: "Tabela de decisão (Regra 2: campos válidos, matrícula nova, sem colisão)"
+    pre_condicoes: "Banco restaurado com seed.py; CSV UTF-8 com aluno 'novo.zero@aluno.dev,00555,Aluno Zero,TURMA-C'."
+    passos:
+      - "Executar unicode-admin import-alunos <csv_valido>."
+      - "Executar unicode-admin list-alunos --turma TURMA-C."
+      - "Consultar audit_log para action='import_csv'."
+    resultado_esperado: "Exit 0 com criados=1, rejeitados=0; list-alunos exibe matrícula '00555' preservando zeros à esquerda; audit_log registra import_csv para actor='admin'."
+    canal: cli_admin
+
+  - id: CT-037
+    bloco: "Bloco 5 · CLI Administrativa (CSV, Sync, Reset e Exportação)"
+    requisitos: [RF06, RN10]
+    titulo: "Importação CSV com linha inválida rejeita só a linha (savepoint) sem abortar o restante"
+    tecnica: "Tabela de decisão (Regra 1: campos obrigatórios inválidos + linha válida no mesmo arquivo)"
+    pre_condicoes: "Banco restaurado com seed.py; CSV com 1 linha válida (00777) e 1 linha com e-mail inválido (00888)."
+    passos:
+      - "Executar unicode-admin import-alunos <csv_parcial>."
+      - "Executar unicode-admin list-alunos para confirmar persistência."
+    resultado_esperado: "Exit 1; relatório exibe criados=1, rejeitados=1 indicando erro na linha do e-mail inválido; aluno 00777 está salvo no banco e 00888 não foi inserido."
+    canal: cli_admin
+
+  - id: CT-038
+    bloco: "Bloco 5 · CLI Administrativa (CSV, Sync, Reset e Exportação)"
+    requisitos: [RF06, RN10]
+    titulo: "Importação CSV executa upsert quando dados mudam e ignora sem erro quando idênticos"
+    tecnica: "Tabela de decisão (Regra 3: upsert com mudança; Regra 4: idempotência sem mudança)"
+    pre_condicoes: "Banco restaurado com seed.py; aluno 202601001 já existe como 'Lucas Silva' / TURMA-A."
+    passos:
+      - "Importar CSV alterando nome de 202601001 para 'Lucas Silva Atualizado' (mantendo mesmo e-mail)."
+      - "Importar exatamente o mesmo CSV novamente."
+    resultado_esperado: "1ª execução retorna exit 0 com atualizados=1; 2ª execução retorna exit 0 com inalterados=1, criados=0, atualizados=0."
+    canal: cli_admin
+
+  - id: CT-039
+    bloco: "Bloco 5 · CLI Administrativa (CSV, Sync, Reset e Exportação)"
+    requisitos: [RF06, RN02, RN10]
+    titulo: "Importação CSV com colisão de e-mail (case-insensitive) rejeita só a linha conflitante"
+    tecnica: "Tabela de decisão (Regra 5: colisão de e-mail com outra matrícula existente)"
+    pre_condicoes: "Banco restaurado com seed.py; lucas.silva@aluno.dev pertence a 202601001."
+    passos:
+      - "Importar CSV com 2 linhas: matrícula 202699901 tentando usar 'LUCAS.SILVA@ALUNO.DEV' (colisão) e matrícula 202699902 com e-mail livre."
+      - "Conferir relatório e tabela students."
+    resultado_esperado: "Exit 1; linha conflitante 202699901 rejeitada com mensagem de conflito de e-mail; linha válida 202699902 inserida normalmente."
+    canal: cli_admin
+
+  - id: CT-040
+    bloco: "Bloco 5 · CLI Administrativa (CSV, Sync, Reset e Exportação)"
+    requisitos: [RF06, RN10]
+    titulo: "Importação CSV recusa arquivo vazio (0 bytes) e arquivo não-UTF-8 com exit 2"
+    tecnica: "Análise de valor limite (0 bytes) + Partição de equivalência (codificação inválida)"
+    pre_condicoes: "Arquivo vazio (0 bytes) e arquivo binário não-UTF-8 preparados em diretório temporário."
+    passos:
+      - "Executar unicode-admin import-alunos <vazio.csv>."
+      - "Executar unicode-admin import-alunos <invalido_utf8.csv>."
+    resultado_esperado: "Ambos retornam exit 2 com mensagens claras ('arquivo vazio' e 'não está codificado em UTF-8'); tabela students inalterada."
+    canal: cli_admin
+
+  - id: CT-041
+    bloco: "Bloco 5 · CLI Administrativa (CSV, Sync, Reset e Exportação)"
+    requisitos: [RN14]
+    titulo: "Sincronização de questões (sync-questoes) válida e recusa de diretório malformado"
+    tecnica: "Partição de equivalência (catálogo válido vs. pasta de unidade sem unit.yaml)"
+    pre_condicoes: "Diretório questions/ válido e diretório temporário com subpasta unit-99/ sem unit.yaml."
+    passos:
+      - "Executar unicode-admin sync-questoes --dir questions."
+      - "Executar unicode-admin sync-questoes --dir <dir_invalido>."
+    resultado_esperado: "Catálogo válido retorna exit 0 e grava sync_questions em audit_log; diretório malformado aborta com exit 1 sem alterar o banco."
+    canal: cli_admin
+
+  - id: CT-042
+    bloco: "Bloco 5 · CLI Administrativa (CSV, Sync, Reset e Exportação)"
+    requisitos: [RF07, RN09, RN14, PM07]
+    titulo: "Reset administrativo de unidade invalida sorteio, arquiva workspace, gera rodada 2 e preserva histórico"
+    tecnica: "Transição de estados (exhausted/pending -> replaced + novo sorteio pending round=2)"
+    pre_condicoes: "Banco restaurado com seed.py; Rodrigo Souza (202601003) possui 1 questão exhausted (3 tentativas) e 1 pending em unit-01."
+    passos:
+      - "Executar unicode-admin reset 202601003 --unidade unit-01."
+      - "Verificar assignments (round 1 = replaced, round 2 = pending com questões inéditas), preservação das 3 linhas em attempts, pasta _archive/round-1 e registro reset_assignments em audit_log."
+    resultado_esperado: "Exit 0; sorteio antigo passa para replaced mantendo todas as 3 tentativas em attempts; 2 novas questões inéditas criadas com round=2, state='pending'; audit_log registra reset_assignments."
+    canal: cli_admin
+
+  - id: CT-043
+    bloco: "Bloco 5 · CLI Administrativa (CSV, Sync, Reset e Exportação)"
+    requisitos: [RF07, RN09, D04]
+    titulo: "Isolamento do reset administrativo: resetar um aluno não afeta outros alunos da turma"
+    tecnica: "Partição de equivalência (isolamento por aluno e unidade — D04)"
+    pre_condicoes: "Banco restaurado com seed.py; 202601001 (Lucas) e 202601003 (Rodrigo) com sorteios ativos em unit-01."
+    passos:
+      - "Capturar snapshot dos assignments de 202601001 (Lucas)."
+      - "Executar unicode-admin reset 202601003 --unidade unit-01."
+      - "Comparar assignments e nota de 202601001 antes e depois do reset de 202601003."
+    resultado_esperado: "Exit 0; somente 202601003 tem sorteio resetado; assignments, tentativas e nota (0.5) de 202601001 permanecem 100% idênticos."
+    canal: cli_admin
+
+  - id: CT-044
+    bloco: "Bloco 5 · CLI Administrativa (CSV, Sync, Reset e Exportação)"
+    requisitos: [RF07, RN09]
+    titulo: "Reset administrativo para aluno sem sorteio ativo ou matrícula inexistente é recusado"
+    tecnica: "Partição de equivalência (pré-condição ausente / aluno inexistente)"
+    pre_condicoes: "Banco restaurado com seed.py; 202601004 (Camila) sem sorteio ativo; 9999999 inexistente."
+    passos:
+      - "Executar unicode-admin reset 202601004 --unidade unit-01."
+      - "Executar unicode-admin reset 9999999 --unidade unit-01."
+    resultado_esperado: "Ambos retornam exit 1 com mensagens claras informando ausência de sorteio ativo e aluno não encontrado."
+    canal: cli_admin
+
+  - id: CT-045
+    bloco: "Bloco 5 · CLI Administrativa (CSV, Sync, Reset e Exportação)"
+    requisitos: [PM09]
+    titulo: "Exportação de notas CSV via CLI Admin (stdout, arquivo --output e unidade inexistente)"
+    tecnica: "Partição de equivalência (unidade válida vs. unidade inexistente)"
+    pre_condicoes: "Banco restaurado com seed.py."
+    passos:
+      - "Executar unicode-admin export-notas unit-01."
+      - "Executar unicode-admin export-notas unit-01 --output <tmp>/notas.csv."
+      - "Executar unicode-admin export-notas unit-99."
+    resultado_esperado: "unit-01 gera CSV com cabeçalho matricula,email,nome,turma,unidade,pontos (exit 0) em stdout e no arquivo; unit-99 retorna exit 1 ('Unidade não encontrada')."
+    canal: cli_admin
+
+  # ============================================================================
+  # BLOCO 6 — Painel Web (Chrome), API REST e Permissões (CT-046 a CT-058)
+  # ============================================================================
+  - id: CT-046
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [RF08, PM08]
+    titulo: "Autenticação HTTP Basic da API recusa ausência de header, scheme Bearer e senha errada (401)"
+    tecnica: "Tabela de decisão (header ausente / Bearer / e-mail errado / senha errada)"
+    pre_condicoes: "unicode-web rodando em http://127.0.0.1:8000."
+    passos:
+      - "Enviar GET /api/auth/me sem header Authorization."
+      - "Enviar GET /api/auth/me com 'Authorization: Bearer abc'."
+      - "Enviar GET /api/auth/me com Basic Auth 'admin@unicode.local:senha-errada'."
+    resultado_esperado: "Todas retornam HTTP 401 com {\"detail\": \"Credenciais inválidas.\"} e sem header WWW-Authenticate."
+    canal: api
+
+  - id: CT-047
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [RF08, PM08]
+    titulo: "Autenticação HTTP Basic aceita credencial do professor com e-mail em maiúsculas (200)"
+    tecnica: "Tabela de decisão (credenciais válidas case-insensitive)"
+    pre_condicoes: "unicode-web rodando em http://127.0.0.1:8000 com admin@unicode.local / change-me-in-prod."
+    passos:
+      - "Enviar GET /api/auth/me com Basic Auth 'ADMIN@UNICODE.LOCAL:change-me-in-prod'."
+    resultado_esperado: "HTTP 200 OK com JSON {\"email\": \"admin@unicode.local\"}."
+    canal: api
+
+  - id: CT-048
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [PM05, PM06, PM08, PM09]
+    titulo: "Credenciais de aluno são recusadas em todos os endpoints do painel web (401)"
+    tecnica: "Tabela de decisão (perfil Aluno x ações exclusivas do Professor na matriz PM05/PM06/PM08/PM09)"
+    pre_condicoes: "Banco restaurado com seed.py; unicode-web ativo; aluno 202601001 cadastrado."
+    passos:
+      - "Usando Basic Auth 'lucas.silva@aluno.dev:202601001', chamar GET /api/overview, GET /api/students/202601002, GET /api/export.csv?unit=unit-01 e POST /api/students."
+    resultado_esperado: "Todas as 4 requisições retornam HTTP 401 Unauthorized, bloqueando acesso do aluno ao painel, notas de terceiros, exportação e cadastro."
+    canal: api
+
+  - id: CT-049
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [RF08, PM08]
+    titulo: "Login no Painel Web (Chrome): erro com senha inválida e acesso com credencial do professor"
+    tecnica: "Partição de equivalência (login web inválido e válido)"
+    pre_condicoes: "unicode-web rodando em http://127.0.0.1:8000 com frontend React buildado; banco restaurado com seed.py."
+    passos:
+      - "Abrir http://127.0.0.1:8000/login no Chrome."
+      - "Tentar entrar com senha incorreta e confirmar exibição de erro."
+      - "Entrar com admin@unicode.local e change-me-in-prod."
+    resultado_esperado: "Credencial inválida exibe alerta de erro permanecendo em /login; credencial válida redireciona para o dashboard '/'."
+    canal: web_chrome
+
+  - id: CT-050
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [RF08, PM08]
+    titulo: "Dashboard do Painel Web (Chrome) exibe estatísticas da turma e unidades do seed"
+    tecnica: "Partição de equivalência (visualização gerencial de métricas)"
+    pre_condicoes: "Professor autenticado no Painel Web em http://127.0.0.1:8000/ após seed.py."
+    passos:
+      - "Visualizar os cards de resumo (total de alunos = 4, questões ativas = 5, taxa de aprovação = 50%) e a lista de unidades (unit-01)."
+      - "Capturar screenshot da tela completa."
+    resultado_esperado: "Dashboard renderiza corretamente os números consistentes com GET /api/overview e o banco PostgreSQL."
+    canal: web_chrome
+
+  - id: CT-051
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [RF08, PM05]
+    titulo: "Lista de alunos no Painel Web (Chrome) filtra por turma (TURMA-A) e unidade (unit-01)"
+    tecnica: "Partição de equivalência (filtros de consulta gerencial)"
+    pre_condicoes: "Professor autenticado no Painel Web; banco restaurado com seed.py."
+    passos:
+      - "Navegar até /alunos no Chrome."
+      - "Aplicar filtro para TURMA-A e verificar que exibe Lucas, Beatriz e Rodrigo (excluindo Camila da TURMA-B)."
+      - "Capturar screenshot da tabela filtrada."
+    resultado_esperado: "Tabela exibe exatamente os 3 alunos da TURMA-A com suas respectivas pontuações (0.5, 0.0, 0.0)."
+    canal: web_chrome
+
+  - id: CT-052
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [RF08, PM05, PM10, D02]
+    titulo: "Detalhe do aluno no Painel Web (Chrome) exibe código submetido sem expor test_eval.py"
+    tecnica: "Partição de equivalência (inspeção docente de tentativas — D02)"
+    pre_condicoes: "Professor autenticado no Painel Web; aluno 202601001 possui 1 tentativa aprovada no seed."
+    passos:
+      - "Abrir /alunos/202601001 no Chrome."
+      - "Abrir a visualização do código submetido na tentativa aprovada."
+      - "Confirmar ausência de botão de execução de testes no painel e ausência do arquivo test_eval.py."
+    resultado_esperado: "Painel exibe o código submetido pelo aluno e o status de aprovação, sem oferecer execução de testes pelo painel e sem expor test_eval.py."
+    canal: web_chrome
+
+  - id: CT-053
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [RF08, PM09]
+    titulo: "Exportação de notas CSV pela API (/api/export.csv): sucesso (200), inexistente (404) e sem parâmetro (422)"
+    tecnica: "Partição de equivalência (unidade válida, inexistente e parâmetro obrigatório ausente)"
+    pre_condicoes: "unicode-web ativo; Basic Auth do professor válido."
+    passos:
+      - "Chamar GET /api/export.csv?unit=unit-01."
+      - "Chamar GET /api/export.csv?unit=unit-99."
+      - "Chamar GET /api/export.csv (sem query param unit)."
+    resultado_esperado: "unit-01 retorna HTTP 200 text/csv com attachment notas-unit-01.csv e notas corretas; unit-99 retorna HTTP 404; sem unit retorna HTTP 422."
+    canal: api
+
+  - id: CT-054
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [RF06, RF08, RN02, PM06]
+    titulo: "CRUD de alunos via API: criar (201), conflito de e-mail/matrícula (409), e-mail inválido (400) e atualizar (200/404)"
+    tecnica: "Partição de equivalência (operações válidas e inválidas de cadastro REST)"
+    pre_condicoes: "Banco restaurado com seed.py; unicode-web ativo; Basic Auth do professor válido."
+    passos:
+      - "POST /api/students com aluno novo (202688001 / api.novo@aluno.dev) -> verificar 201."
+      - "POST /api/students repetindo e-mail em maiúsculas 'API.NOVO@ALUNO.DEV' -> verificar 409."
+      - "POST /api/students com e-mail malformado 'sem-arroba' -> verificar 400."
+      - "PUT /api/students/202688001 alterando nome -> verificar 200; PUT /api/students/999999 -> verificar 404."
+    resultado_esperado: "Status HTTP exatos: 201 na criação, 409 no conflito case-insensitive, 400 no e-mail inválido, 200 na atualização e 404 para matrícula inexistente."
+    canal: api
+
+  - id: CT-055
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [RF08, PM06]
+    titulo: "Exclusão de aluno via API (DELETE /api/students/{registration}) contra PostgreSQL real"
+    tecnica: "Partição de equivalência (exclusão cadastral integrada ao banco real)"
+    pre_condicoes: "Aluno 202688001 criado no CT-054; unicode-web conectado com a role unicode_panel no PostgreSQL real."
+    passos:
+      - "Enviar DELETE /api/students/202688001 com Basic Auth do professor."
+      - "Verificar status HTTP e resposta JSON."
+    resultado_esperado: "Conforme contrato da API, deveria retornar HTTP 200 {\"deleted\": true, \"registration\": \"202688001\"}. Caso retorne HTTP 500 por falta de privilégio SELECT na tabela sessions para unicode_panel, registrar como Falhou (defeito crítico real)."
+    canal: api
+
+  - id: CT-056
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [PM01, PM02, PM04]
+    titulo: "Professor não pode autenticar via SSH nem usar CLI de aluno (PM01/PM02/PM04)"
+    tecnica: "Tabela de decisão (perfil Professor x ações exclusivas do Aluno)"
+    pre_condicoes: "Banco restaurado com seed.py; admin@unicode.local configurado apenas como admin."
+    passos:
+      - "Executar unicode-login informando Email: admin@unicode.local e Matrícula: change-me-in-prod."
+    resultado_esperado: "Acesso negado (exit 1, 'Erro: credenciais inválidas.'); nenhuma sessão criada em sessions."
+    canal: cli_login
+
+  - id: CT-057
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [PM05, RNF02]
+    titulo: "Isolamento horizontal: aluno não vê nem submete questões/dados de outro aluno (PM05)"
+    tecnica: "Tabela de decisão (perfil Aluno A x recurso do Aluno B)"
+    pre_condicoes: "Banco restaurado com seed.py; 202601001 (Lucas) e 202601004 (Camila) com sessões distintas."
+    passos:
+      - "Com sessão de 202601004 (sem sorteio), executar unicode status e tentar submeter soma-dois-numeros (sorteada para 202601001)."
+      - "Verificar que 202601004 não visualiza questões nem notas de 202601001."
+    resultado_esperado: "unicode status de 202601004 não exibe dados de 202601001 e unicode submit soma-dois-numeros é recusado (exit 1)."
+    canal: cli_student
+
+  - id: CT-058
+    bloco: "Bloco 6 · Painel Web, API REST e Permissões"
+    requisitos: [RN14, PM11, D01]
+    titulo: "Trilha audit_log inacessível via Painel Web (404) e consultável apenas via SQL (PM11/D01)"
+    tecnica: "Partição de equivalência (verificação de canal conforme D01/PM11)"
+    pre_condicoes: "Banco restaurado com seed.py; unicode-web ativo; Basic Auth do professor válido."
+    passos:
+      - "Chamar GET /api/audit e GET /api/audit_log com Basic Auth do professor."
+      - "Executar SELECT id, actor, action FROM audit_log ORDER BY id DESC LIMIT 5 usando a role unicode_panel no PostgreSQL."
+      - "Testar UPDATE/DELETE em audit_log usando a role unicode_daemon (deve ser recusado — trilha imutável RN14)."
+    resultado_esperado: "Rotas HTTP /api/audit e /api/audit_log retornam HTTP 404 (painel web não exibe); SELECT via unicode_panel retorna os eventos normalmente; UPDATE/DELETE via unicode_daemon é bloqueado por InsufficientPrivilege."
+    canal: sql

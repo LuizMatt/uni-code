@@ -1,0 +1,40 @@
+=== CT-022 | 09/12/2026 16:41:40 BRT | Situação: Passou ===
+Título: Ciclo completo de 3 falhas consecutivas leva a questão ao estado exhausted com nota 0,0
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode submit inverter-string (tentativa 1/3)
+exit_code: 1
+[stdout]
+Submissão: unit-01 / inverter-string (tentativa 1/3)
+  resultado:            REPROVADA
+  testes aprovados:     0/3
+  tentativas restantes: 2
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  primeiro teste falho: test_inverter_palavra_simples
+
+$ unicode submit inverter-string (tentativa 2/3)
+exit_code: 1
+[stdout]
+Submissão: unit-01 / inverter-string (tentativa 2/3)
+  resultado:            REPROVADA
+  testes aprovados:     0/3
+  tentativas restantes: 1
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  primeiro teste falho: test_inverter_palavra_simples
+
+$ unicode submit inverter-string (tentativa 3/3)
+exit_code: 1
+[stdout]
+Submissão: unit-01 / inverter-string (tentativa 3/3)
+  resultado:            REPROVADA
+  testes aprovados:     0/3
+  tentativas restantes: 0
+  estado da questão:    esgotada
+  pontos na questão:    0.0
+  primeiro teste falho: test_inverter_palavra_simples
+
+SQL assignment: [{'state': 'exhausted', 'points': Decimal('0.0')}]
+SQL attempts: [{'number': 1, 'status': 'failed'}, {'number': 2, 'status': 'failed'}, {'number': 3, 'status': 'failed'}]

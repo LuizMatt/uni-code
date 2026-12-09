@@ -1,0 +1,9 @@
+=== CT-035 | 09/12/2026 16:42:53 BRT | Situação: Passou ===
+Título: Padronização do interpretador Python 3.12 na sandbox de avaliação
+Commit: 4d99ccd
+==============================================================================
+
+$ docker run --rm --entrypoint python unicode-sandbox:latest --version
+exit_code: 0
+[stdout]
+Python 3.12.16

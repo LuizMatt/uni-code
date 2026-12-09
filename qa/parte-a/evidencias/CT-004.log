@@ -1,0 +1,14 @@
+=== CT-004 | 09/12/2026 16:35:59 BRT | Situação: Passou ===
+Título: Login SSH com matrícula divergente para e-mail válido é recusado
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-login (lucas.silva@aluno.dev / 999999999)
+exit_code: 1
+[stdout]
+=== UniCode — Ambiente de Questões ===
+Email: Matrícula:
+[stderr]
+Erro: credenciais inválidas.
+
+SQL sessions count: [{'cnt': 0}]

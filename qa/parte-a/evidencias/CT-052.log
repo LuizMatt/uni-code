@@ -1,0 +1,51 @@
+=== CT-052 | 09/12/2026 16:54:55 BRT | Situação: Passou ===
+Título: Detalhe do aluno no Painel Web (Chrome) exibe código submetido sem expor test_eval.py
+Commit: 4d99ccd
+Navegador: Google Chrome (headless, 1280x800)
+==============================================================================
+
+URL: http://127.0.0.1:8000/alunos/202601001
+Modal código clicado: True
+Conteúdo visível:
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+← Voltar para lista de alunos
+Lucas Silva
+202601001
+lucas.silva@aluno.dev
+• Turma TURMA-A
+Nota Total
+0.5
+unit-01:
+0.5 pts
+Sorteios e Tentativas de Submissão
+unit-01
+Par ou Ímpar
+(par-ou-impar)
+Aprovada
+0.5 pts
+TENTATIVAS (1/3)
+Tentativa #1
+Aprovada
+3/3 testes passaram
+Inspecionar Código
+unit-01
+Soma de Dois Números
+(soma-dois-numeros)
+Pendente
+0.0 pts
+TENTATIVAS (0/3)
+Nenhuma tentativa submetida nesta questão.
+Tentativa #1
+Aprovada
+3/3 testes passaram
+Fechar
+CÓDIGO SUBMETIDO (`SOLUCAO.PY`):
+# seed passed
+SAÍDA DOS TESTES:
+All tests passed.

@@ -1,0 +1,11 @@
+=== CT-018 | 09/12/2026 16:41:25 BRT | Situação: Passou ===
+Título: Submissão com arquivo solution.py vazio é recusada sem consumir tentativa
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode submit fatorial (solution.py vazio)
+exit_code: 1
+[stderr]
+Erro: o arquivo solution.py está vazio.
+
+SQL attempts count: [{'cnt': 0}]

@@ -1,0 +1,12 @@
+=== CT-005 | 09/12/2026 16:36:00 BRT | Situação: Passou ===
+Título: Login SSH com credenciais vazias é recusado
+Commit: 4d99ccd
+==============================================================================
+
+$ unicode-login (vazio / vazio)
+exit_code: 1
+[stdout]
+=== UniCode — Ambiente de Questões ===
+Email: Email: Email:
+[stderr]
+Erro: credenciais inválidas.
