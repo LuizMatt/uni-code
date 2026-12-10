@@ -1,0 +1,22 @@
+=== CT-065 | 10/12/2026 09:58:29 BRT | Situação: Falhou ===
+Caso de Teste: Exclusão de turma inteira pela UI (Apagar Turma) sem HTTP 500
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos -> Turma TURMA-B -> Apagar Turma TURMA-B -> Confirmar
+
+URL: http://127.0.0.1:8000/alunos
+Ação: Filtrar 'Turma TURMA-B' -> clicar 'Apagar Turma TURMA-B' -> confirmar 'Apagar Turma'.
+HTTP DELETE /api/students/classes/TURMA-B -> 500 | body='Internal Server Error'
+Modal permaneceu aberto: True
+PostgreSQL students(TURMA-B) após tentativa: [{'registration': '202601004', 'name': 'Camila Rocha', 'class_group': 'TURMA-B'}]
+
+--- Chrome Console ---
+[error] Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+--- Chrome Network ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='<unreadable>'
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mend'
+DELETE http://127.0.0.1:8000/api/students/classes/TURMA-B -> 500 | body='Internal Server Error'
+
+=== Conclusão (10/12/2026 09:58:29 BRT) ===
+Exclusão de turma inteira quebrada: DELETE /api/students/classes/TURMA-B retornou HTTP 500 ('Internal Server Error'), exibiu toast genérico 'Erro HTTP 500', manteve o ConfirmDeleteModal aberto e preservou 1 aluno(s) de TURMA-B no PostgreSQL.

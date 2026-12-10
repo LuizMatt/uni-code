@@ -1,0 +1,25 @@
+=== CT-067 | 10/12/2026 09:58:34 BRT | Situação: Falhou ===
+Caso de Teste: Rejeição de matrícula não numérica e limite de nome no StudentModal
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos -> Novo Aluno (2026/01 + 320 chars) -> Editar -> Histórico
+
+Ação: Criar aluno via StudentModal com matrícula '2026/01' e nome de 320 caracteres ('A'*320).
+POST /api/students -> HTTP 201 | body='{"registration":"2026/01","email":"slash@aluno.dev","name":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+PostgreSQL students('2026/01'): [{'registration': '2026/01', 'email': 'slash@aluno.dev', 'name_len': 320, 'class_group': 'TURMA-EXP'}]
+Layout tabela /alunos: {'viewportWidth': 1280, 'tableScrollWidth': 3631, 'wrapClientWidth': 1230, 'overflow': True}
+PUT /api/students/2026%2F01 (Editar -> Salvar) -> HTTP 405 | body='{"detail":"Method Not Allowed"}'
+Clique em 'Histórico' (/alunos/2026/01) -> URL final: http://127.0.0.1:8000/
+
+--- Chrome Console ---
+[error] Failed to load resource: the server responded with a status of 405 (Method Not Allowed)
+--- Chrome Network ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mend'
+POST http://127.0.0.1:8000/api/students -> 201 | body='{"registration":"2026/01","email":"slash@aluno.dev","name":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"2026/01","email":"slash@aluno.dev","name":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+PUT http://127.0.0.1:8000/api/students/2026%2F01 -> 405 | body='{"detail":"Method Not Allowed"}'
+GET http://127.0.0.1:8000/api/overview -> 200 | body='{"stats":{"total_students":6,"total_units":1,"active_questions":5,"submissions_today":6,"approved_assignments":1,"decided_assignments":2,"approval_rate":50.0},"units":[{"code":"unit-01","title":"Unidade 1 - Introdução ao'
+
+=== Conclusão (10/12/2026 09:58:34 BRT) ===
+Validação ausente confirmada: POST /api/students aceitou matrícula '2026/01' e nome de 320 chars (HTTP 201), provocando overflow horizontal na tabela (scrollWidth=3631px > 1230px), falha ao editar (PUT /api/students/2026%2F01 -> HTTP 405 Method Not Allowed) e quebra da rota Histórico (redirecionou para http://127.0.0.1:8000/).

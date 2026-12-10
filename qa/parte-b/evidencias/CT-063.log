@@ -1,0 +1,38 @@
+=== CT-063 | 10/12/2026 09:58:24 BRT | Situação: Passou ===
+Caso de Teste: Concorrência de 3 submissões simultâneas na última tentativa (RN05)
+Commit: 4d99ccd
+==============================================================================
+$ threading.Barrier(3) x unicode submit inverter-string -u unit-01 (aluna 202601002, 2/3 -> 3/3)
+
+[unicode start unit-01 (aluna 202601002) exit=0]
+Unidade unit-01 (sorteio ativo recuperado):
+  - inverter-string: Inverter String [pendente, tentativas restantes: 1/3] -> unit-01/inverter-string/solution.py
+  - par-ou-impar: Par ou Ímpar [pendente, tentativas restantes: 3/3] -> unit-01/par-ou-impar/solution.py
+
+Alvo: 202601002 -> unit-01/inverter-string (assignment_id=3, pré-estado: 2/3 tentativas)
+
+--- Rajada concorrente: 3 processos via threading.Barrier(3) ---
+[Worker #1] exit=0 (3.06s)
+  STDOUT: Submissão: unit-01 / inverter-string (tentativa 3/3)
+  resultado:            APROVADA
+  testes aprovados:     3/3
+  tentativas restantes: 0
+  estado da questão:    aprovada
+  pontos na questão:    0.5
+  STDERR: <vazio>
+[Worker #2] exit=1 (0.70s)
+  STDOUT: <vazio>
+  STDERR: Erro: já existe uma submissão em execução para a questão 'inverter-string'
+[Worker #3] exit=1 (0.68s)
+  STDOUT: <vazio>
+  STDERR: Erro: já existe uma submissão em execução para a questão 'inverter-string'
+
+--- Auditoria PostgreSQL pós-rajada ---
+assignment: id=3 state=passed points=0.5
+total_attempts=3:
+  id=2 number=1 status=failed tests=1/2
+  id=3 number=2 status=failed tests=0/2
+  id=7 number=3 status=passed tests=3/3
+
+=== Conclusão (10/12/2026 09:58:24 BRT) ===
+Serialização RN05 validada em unit-01/inverter-string: dos 3 submits simultâneos via Barrier(3) na última tentativa (2/3 -> 3/3), exatamente 1 venceu (APROVADA, 0.5 pt) e os outros 2 foram rejeitados sem UniqueViolation nem erro interno; PostgreSQL manteve exatamente 3 tentativas e state='passed'.

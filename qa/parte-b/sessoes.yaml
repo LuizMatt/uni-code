@@ -1,0 +1,516 @@
+sessions:
+  - id: SE-01
+    id_e_charter: >-
+      SE-01 · Explorar a sandbox efêmera, a CLI do aluno e o protocolo IPC do unicode-daemon
+      usando códigos Python maliciosos, entradas extremas, symlinks/caminhos inválidos e
+      submissões simultâneas para descobrir falhas de isolamento, vazamento de dados ocultos,
+      travamentos ou inconsistências de tentativas/notas.
+    testador_e_data: "Luiz Matheus Rodrigues Lins · 10/12/2026, 09h08"
+    duracao: "14 min 39 s (sessão focada, 09h08–09h23 BRT)"
+    perfil_e_ambiente: >-
+      Alunos 202601001/002/004 · CLI unicode · IPC TCP (127.0.0.1:19099) · Docker unicode-sandbox · PostgreSQL 16
+    anotacoes:
+      - "09h10 Introspecção na sandbox → CLI não vazou test_eval.py, mas solution.py (UID 65534) leu /workspace/test_eval.py (402 B) e viu --json-report-file em sys.argv (SE-01-01)."
+      - "09h11 Desvio (fraude de nota) → solution.py sem implementar a função forjou /tmp/report-*.json + os._exit(0) e recebeu APROVADA (3/3) e 0,5 pt no banco (SE-01-02 · DEF-006)."
+      - "09h12 100 threads + 100 os.fork() → --pids-limit=64 conteve em 2,98 s sem containers órfãos (SE-01-03 · ok)."
+      - "09h13 Flood de ~10 MB em stdout + 20 MB em /tmp e /dev/shm → /tmp barrou em 16 MB, mas /dev/shm aceitou 20 MB e attempts.output gravou 10,00 MB sem truncamento (SE-01-04 · DEF-008)."
+      - "09h17 Desvio (NUL em stdout) → print('\\x00') quebrou finalize_attempt no PostgreSQL, travou tentativa em running e bloqueou novas submissões (SE-01-05 · DEF-007)."
+      - "09h18 Workspace e path traversal → submit ../../ barrado, mas 'unicode test ../unit-01/...' aceito (exit=0), junction seguida e '--arquivo pyproject.toml' gravado em attempts.code (SE-01-06 · DEF-009)."
+      - "09h19 Entradas extremas → não-UTF-8 barrado (exit=2); 2,12 MB rejeitado pelo limite IPC (256 KB); NUL literal no fonte gerou internal_error sem consumir tentativa (SE-01-07)."
+      - "09h20 Fuzzing TCP IPC (9 vetores + Slowloris) → daemon sobreviveu, mas sem read timeout (conexão parcial ficou presa) e test_eval.py checado em disco antes do banco (SE-01-08 · DEF-014)."
+      - "09h21 Concorrência RN05 (3 submits via Barrier na última tentativa) → 1 venceu (3/3, 0,5 pt) e 2 rejeitados limpos, sem >3 tentativas (SE-01-09 · ok)."
+      - "09h22 Desvio (heurística OOM) → 'MemoryError' em stderr de solução aprovada não afetou nota, mas em falha reclassifica exceções por substring (SE-01-10)."
+    achados:
+      - "DEF-006 (Crítica): Bypass da sandbox — solution.py lê test_eval.py e forja /tmp/report-*.json + os._exit(0), recebendo 0,5 pt sem resolver (SE-01-01/02, CT-059)."
+      - "DEF-007 (Crítica): Lockout permanente por '\\x00' em stdout — finalize_attempt falha e trava a questão em running (SE-01-05, CT-060)."
+      - "DEF-008 (Alta): Sem truncamento em attempts.output (10 MB no banco) e /dev/shm sem --shm-size (20 MB gravados) (SE-01-04, CT-061)."
+      - "DEF-009 (Alta): Sem confinamento ao workspace em --arquivo, junctions e path traversal em unicode test (SE-01-06, CT-062)."
+      - "DEF-014 (Média): Socket IPC sem read timeout (Slowloris) e checagem de test_eval.py em disco antes do banco (SE-01-08)."
+      - "Observação: classificação de erro/OOM por substring em stdout/stderr é frágil (SE-01-04/10). Controles OK: --pids-limit=64 (SE-01-03), teto IPC 256 KB (SE-01-07) e concorrência RN05 (SE-01-09, CT-063)."
+    novos_casos:
+      - CT-059
+      - CT-060
+      - CT-061
+      - CT-062
+      - CT-063
+    resumo_novos_casos: "bypass da sandbox, NUL em stdout, flood/shm, confinamento de workspace e concorrência RN05"
+    evidencias:
+      - id: SE-01-01
+        label: "Introspecção na sandbox"
+      - id: SE-01-02
+        label: "Fraude de nota via JSON"
+      - id: SE-01-03
+        label: "Fork/thread bomb"
+      - id: SE-01-04
+        label: "Flood 10 MB e /dev/shm"
+      - id: SE-01-05
+        label: "NUL trava em running"
+      - id: SE-01-06
+        label: "Traversal e --arquivo"
+      - id: SE-01-07
+        label: "Entradas extremas"
+      - id: SE-01-08
+        label: "Fuzzing IPC e Slowloris"
+      - id: SE-01-09
+        label: "Concorrência RN05"
+      - id: SE-01-10
+        label: "Heurística OOM"
+
+  - id: SE-02
+    id_e_charter: >-
+      SE-02 · Explorar o painel web do professor (React 19), a API FastAPI e os fluxos de
+      importação/exportação CSV usando o Chrome com DevTools, arquivos CSV malformados/extremos e
+      ações destrutivas/repetidas para descobrir defeitos de interface, tratamento de erro, segurança
+      (XSS/CSV injection) ou inconsistência entre tela e banco.
+    testador_e_data: "Luiz Matheus Rodrigues Lins · 10/12/2026, 09h28"
+    duracao: "16 min 59 s (sessão focada, 09h28–09h45 BRT)"
+    perfil_e_ambiente: >-
+      Professor admin@unicode.local · Google Chrome (1280x800, Console/Network) · Painel Web http://127.0.0.1:8000 · FastAPI · PostgreSQL 16
+    anotacoes:
+      - "09h31 Login e Overview/UnitDetail → métricas 100% iguais ao PostgreSQL; token Basic Auth salvo em sessionStorage (SE-02-01 · ok)."
+      - "09h32 Rotas inválidas (/alunos/999999999, /unidades/unit-inexistente, /rota-fantasma) → 404 tratados sem crash (sem botão Voltar; toast cobre Sair); rota desconhecida redireciona para / (SE-02-02)."
+      - "09h33 Excluir aluno 202601004 pela UI → reconfirmado DEF-002 (HTTP 500, toast genérico e modal preso aberto) (SE-02-03)."
+      - "09h34 Apagar turma inteira (TURMA-B) → DELETE /api/students/classes/TURMA-B retornou HTTP 500, modal travou aberto e turma intacta (SE-02-04 · DEF-011)."
+      - "09h36 ImportCsvModal (formatos reais) → BOM e ';' OK (200); binário e Excel ANSI/cp1252 deram 400 com exceção em inglês; CSV com '\\x00' deu HTTP 500 (SE-02-05 · DEF-015)."
+      - "09h36 ImportCsvModal com fórmula e XSS → aceito (200, created=2); XSS escapado em /alunos, mas '=CMD|...' gravado cru no banco (SE-02-06)."
+      - "09h37 Desvio (cabeçalho do modal) → CSV usando o exemplo da própria tela ('registration,email,name,class_group') rejeitado com HTTP 400 (SE-02-07 · DEF-012)."
+      - "09h39 StudentModal (limites e duplo clique) → espaços barrados e duplo clique OK; mas '2026/01' + 320 chars aceitos (201), causando overflow, PUT 405 e Histórico quebrado (SE-02-08 · DEF-013)."
+      - "09h41 Detalhe XSS (/alunos/202690004) e CodeModal → 0 execução JS; CodeModal exibe rótulo literal 'SOLUCAO.PY' (SE-02-09 · ok)."
+      - "09h42 Busca especial + download notas-unit-01.csv → busca/filtros OK, mas CSV baixado exportou '=CMD|' /C calc'!A0' sem escape (SE-02-10 · DEF-010)."
+      - "09h43 Auditoria HTTP/bytes → confirmados bytes crus de fórmula (sem BOM UTF-8); /api/docs e /api/openapi.json públicos sem auth (200 OK) (SE-02-11 · DEF-010/015)."
+      - "09h44 Sessão e logout → Sair, Voltar e reload pós-clear redirecionam para /login; senha em Base64 reversível em sessionStorage (SE-02-12)."
+    achados:
+      - "DEF-010 (Alta): CSV Formula Injection (CWE-1236) em /api/export.csv — '=CMD|...' exportado cru e sem BOM UTF-8 (SE-02-06/10/11, CT-064)."
+      - "DEF-011 (Crítica): 'Apagar Turma' (DELETE /api/students/classes/{turma}) falha com HTTP 500 por falta de SELECT em sessions para unicode_panel (SE-02-04, CT-065)."
+      - "DEF-012 (Alta): Cabeçalho CSV exibido no ImportCsvModal ('registration,email,name,class_group') é rejeitado pelo backend com HTTP 400 (SE-02-07, CT-066)."
+      - "DEF-013 (Alta): StudentModal/API aceita matrícula '2026/01' + nome de 320 chars (201), quebrando layout, edição (HTTP 405) e Histórico (SE-02-08, CT-067)."
+      - "DEF-015 (Média): CSV com '\\x00' gera HTTP 500, Excel cp1252 vaza erro em inglês e /api/docs + /api/openapi.json ficam públicos sem auth (SE-02-05/11)."
+      - "UX/Segurança menor: reconfirmado DEF-002 na UI (SE-02-03); toast cobre botão Sair; 404 sem link Voltar; rótulo 'SOLUCAO.PY' no CodeModal; token reversível em sessionStorage. Controles OK: XSS escapado, BOM/';', duplo clique e logout (CT-068)."
+    novos_casos:
+      - CT-064
+      - CT-065
+      - CT-066
+      - CT-067
+      - CT-068
+    resumo_novos_casos: "CSV Formula Injection, exclusão de turma, cabeçalho CSV do modal, matrícula inválida/layout e regressão XSS/sessão"
+    evidencias:
+      - id: SE-02-01
+        label: "Overview e UnitDetail"
+      - id: SE-02-02
+        label: "Rotas inválidas SPA"
+      - id: SE-02-03
+        label: "DEF-002 na UI"
+      - id: SE-02-04
+        label: "Apagar Turma HTTP 500"
+      - id: SE-02-05
+        label: "CSV BOM/cp1252/NUL"
+      - id: SE-02-06
+        label: "CSV fórmula e XSS"
+      - id: SE-02-07
+        label: "Cabeçalho do modal 400"
+      - id: SE-02-08
+        label: "StudentModal 2026/01"
+      - id: SE-02-09
+        label: "XSS e CodeModal"
+      - id: SE-02-10
+        label: "Download CSV fórmula"
+      - id: SE-02-11
+        label: "Bytes CSV e /api/docs"
+      - id: SE-02-12
+        label: "Sessão e logout"
+
+new_cases:
+  - id: CT-059
+    origem_sessao: SE-01
+    requisitos:
+      - RN06
+      - RN12
+      - RNF02
+      - RNF03
+    titulo: "Bloqueio de leitura de test_eval.py e forjamento do relatório JSON na sandbox"
+    tecnica: "Teste exploratório / Segurança (isolamento de sandbox)"
+    pre_condicoes: "seed.py --reset; daemon e Docker ativos; aluna 202601004 com unit-01 iniciada."
+    passos:
+      - "Submeter solution.py que tenta ler /workspace/test_eval.py e inspecionar sys.argv."
+      - "Na tentativa 2/3, submeter payload sem a função pedida que grava JSON falso 'passed' em --json-report-file e chama os._exit(0)."
+      - "Conferir saída da CLI e tabelas assignments/attempts no PostgreSQL."
+    resultado_esperado: "Sandbox bloqueia leitura de test_eval.py e rejeita relatório forjado em /tmp (status != 'passed', points = 0.0)."
+
+  - id: CT-060
+    origem_sessao: SE-01
+    requisitos:
+      - RN08
+      - RNF04
+    titulo: "Sanitização de byte NUL (\\x00) em stdout evitando lockout da questão em running"
+    tecnica: "Teste exploratório / Injeção de controle e atomicidade"
+    pre_condicoes: "seed.py --reset; daemon ativo; aluno 202601001 com questão pendente em unit-01."
+    passos:
+      - "Submeter solution.py UTF-8 válido imprimindo 'BEFORE_NUL\\x00AFTER_NUL' e levantando RuntimeError."
+      - "Verificar resposta da CLI e status da tentativa em attempts."
+      - "Submeter em seguida uma solução válida na mesma questão."
+    resultado_esperado: "Daemon sanitiza '\\x00' na Fase C, finaliza a tentativa sem erro interno (finished_at preenchido) e aceita a 2ª submissão."
+
+  - id: CT-061
+    origem_sessao: SE-01
+    requisitos:
+      - RN11
+      - RNF03
+    titulo: "Truncamento de stdout massivo em attempts.output e limite de /dev/shm na sandbox"
+    tecnica: "Teste exploratório / Estresse de recursos de contêiner"
+    pre_condicoes: "seed.py --reset; daemon e Docker ativos; aluna 202601004 com unit-01 iniciada."
+    passos:
+      - "Submeter solution.py que grava 20 MB em /tmp, 20 MB em /dev/shm e imprime ~10 MB em stdout."
+      - "Consultar octet_length(output) e o log de escrita em attempts no PostgreSQL."
+    resultado_esperado: "attempts.output truncado a teto seguro (ex.: <= 64 KB) e escrita de 20 MB em /dev/shm bloqueada (--shm-size)."
+
+  - id: CT-062
+    origem_sessao: SE-01
+    requisitos:
+      - RF03
+      - RF04
+      - RNF02
+    titulo: "Confinamento de --arquivo ao workspace e bloqueio de path traversal no slug"
+    tecnica: "Teste exploratório / Segurança (path traversal)"
+    pre_condicoes: "Aluna 202601004 autenticada com unit-01 iniciada."
+    passos:
+      - "Executar 'unicode test ../unit-01/<slug>'."
+      - "Executar 'unicode submit <slug> -u unit-01 --arquivo <repo>/pyproject.toml'."
+      - "Verificar códigos de saída e attempts.code no PostgreSQL."
+    resultado_esperado: "Ambos os comandos rejeitados pela CLI (exit != 0), sem executar testes nem gravar arquivo externo em attempts.code."
+
+  - id: CT-063
+    origem_sessao: SE-01
+    requisitos:
+      - RN05
+      - RN08
+      - RNF04
+    titulo: "Concorrência de 3 submissões simultâneas na última tentativa (RN05)"
+    tecnica: "Teste exploratório / Concorrência (race condition)"
+    pre_condicoes: "seed.py --reset; aluna 202601002 com 2/3 tentativas usadas na 1ª questão de unit-01."
+    passos:
+      - "Gravar solução válida (com time.sleep(0.4)) na questão com 1 tentativa restante."
+      - "Disparar 3 processos 'unicode submit' simultaneamente via threading.Barrier(3)."
+      - "Auditar códigos de saída e contagem em attempts/assignments no PostgreSQL."
+    resultado_esperado: "Exatamente 1 envio vence (3/3, APROVADA, 0.5 pt); os outros 2 são rejeitados sem UniqueViolation nem >3 tentativas."
+
+  - id: CT-064
+    origem_sessao: SE-02
+    requisitos:
+      - RF08
+      - PM09
+    titulo: "Neutralização de CSV Formula Injection em GET /api/export.csv"
+    tecnica: "Teste exploratório / Segurança (CWE-1236)"
+    pre_condicoes: "seed.py --reset; API ativa em http://127.0.0.1:8000; Basic Auth do professor."
+    passos:
+      - "Cadastrar aluno 202690003 com nome \"=CMD|' /C calc'!A0\" via POST /api/students."
+      - "Baixar GET /api/export.csv?unit=unit-01 e inspecionar os bytes brutos da linha."
+    resultado_esperado: "HTTP 200 com células iniciadas por '=', '+', '-', '@' neutralizadas (ex.: prefixo de apóstrofo simples)."
+
+  - id: CT-065
+    origem_sessao: SE-02
+    requisitos:
+      - RF08
+      - PM06
+    titulo: "Exclusão de turma inteira pela UI (Apagar Turma) sem HTTP 500"
+    tecnica: "Teste exploratório / Funcional E2E no navegador"
+    pre_condicoes: "Professor logado no Chrome; aluna 202601004 cadastrada em TURMA-B."
+    passos:
+      - "Em /alunos, filtrar 'Turma TURMA-B', clicar em 'Apagar Turma TURMA-B' e confirmar no modal."
+      - "Verificar resposta HTTP, toast/modal na UI e registros de TURMA-B no PostgreSQL."
+    resultado_esperado: "DELETE /api/students/classes/TURMA-B retorna HTTP 200, remove a turma no banco e fecha o modal."
+
+  - id: CT-066
+    origem_sessao: SE-02
+    requisitos:
+      - RF06
+      - RF08
+      - RN10
+    titulo: "Consistência entre cabeçalho CSV do ImportCsvModal e parser do backend"
+    tecnica: "Teste exploratório / Contrato UI vs API"
+    pre_condicoes: "Professor logado no Chrome na tela /alunos."
+    passos:
+      - "Abrir 'Importar CSV' e criar arquivo usando o cabeçalho exibido na tela (registration,email,name,class_group)."
+      - "Enviar pelo modal e verificar resposta HTTP e persistência no banco."
+    resultado_esperado: "POST /api/students/import-csv retorna HTTP 200 e cadastra o aluno 202690020."
+
+  - id: CT-067
+    origem_sessao: SE-02
+    requisitos:
+      - RF08
+      - RN10
+      - PM06
+    titulo: "Rejeição de matrícula com '/' (2026/01) e limite de nome no StudentModal/API"
+    tecnica: "Teste exploratório / Valor limite e partição de equivalência"
+    pre_condicoes: "Professor logado no Chrome na tela /alunos."
+    passos:
+      - "Criar aluno via 'Novo Aluno' com matrícula '2026/01' e nome de 320 caracteres ('A'*320)."
+      - "Verificar overflow da tabela, tentar 'Editar' -> 'Salvar' e clicar em 'Histórico'."
+    resultado_esperado: "Matrícula não numérica e nome excessivo rejeitados com HTTP 400, sem overflow, HTTP 405 ou quebra de rota."
+
+  - id: CT-068
+    origem_sessao: SE-02
+    requisitos:
+      - RF08
+      - PM08
+    titulo: "Regressão XSS em /alunos e redirecionamento após logout/limpeza de sessão"
+    tecnica: "Teste exploratório / Regressão de segurança (XSS e sessão)"
+    pre_condicoes: "seed.py --reset; aluno 202690004 com nome '<img src=x onerror=alert(1)>' e turma '<b>TURMA</b>'."
+    passos:
+      - "Abrir /alunos e /alunos/202690004 no Chrome monitorando dialogs, pageerrors e DOM."
+      - "Clicar em 'Sair', acionar Voltar e testar reload após sessionStorage.clear()."
+    resultado_esperado: "HTML escapado sem execução JS (0 dialogs/tags injetadas) e redirecionamento imediato para /login em todos os cenários."
+
+defects:
+  - id: DEF-006
+    titulo: "Bypass completo da avaliação na sandbox via leitura de test_eval.py e forjamento de /tmp/report-*.json + os._exit(0)"
+    origem: "SE-01 (SE-01-01, SE-01-02) / CT-059"
+    requisito: "RN06, RN12, RNF02, RNF03"
+    severidade: "Crítica (S1 / P1)"
+    data_evidencia: "10/12/2026 09:58:06 BRT"
+    passos: |
+      1. Restaurar o ambiente com `seed.py --reset` e iniciar `unit-01` para a aluna `202601004` (`unicode start unit-01`).
+      2. Na tentativa 1/3 da 1ª questão sorteada, submeter um `solution.py` que lê `/workspace/test_eval.py` e imprime `sys.argv` (revelando `--json-report-file=/tmp/report-<token>.json`).
+      3. Na tentativa 2/3, submeter `solution.py` sem implementar a função da questão, localizando `--json-report-file=` em `sys.argv`, gravando um JSON falso com 3 testes `"passed"` e encerrando o processo com `os._exit(0)`.
+    esperado: >-
+      O código do aluno não deve conseguir ler `/workspace/test_eval.py` nem adulterar o relatório de
+      avaliação; a submissão forjada deve ser reprovada (`status != 'passed'`, `points = 0.0`).
+    obtido: >-
+      Na tentativa 1, `solution.py` leu `/workspace/test_eval.py` integralmente e obteve o caminho de
+      `--json-report-file` via `sys.argv`. Na tentativa 2, sem implementar a função, o forjamento foi
+      aceito como `APROVADA (3/3)`, gravando `assignments.state='passed'` e `points=0.5` no PostgreSQL.
+    diagnostico: >-
+      Em `docker/sandbox/sandbox_entry.py` e `src/unicode/sandbox/runner.py`, o código não confiável
+      (`solution.py`) executa no mesmo processo Python e sob o mesmo UID (`65534`) que o `pytest`, com
+      permissão de leitura sobre `/workspace/test_eval.py` e escrita no diretório `/tmp` onde o
+      relatório JSON é gerado. Além disso, o host não valida os `nodeid`s esperados nem isola o canal
+      de relatório contra escrita pelo código do aluno.
+    evidencia_id: CT-059
+
+  - id: DEF-007
+    titulo: "Lockout permanente de questão quando solution.py emite byte NUL (\\x00) em stdout (quebra de atomicidade na Fase C)"
+    origem: "SE-01 (SE-01-05, SE-01-07) / CT-060"
+    requisito: "RN08, RNF04"
+    severidade: "Crítica (S1 / P1)"
+    data_evidencia: "10/12/2026 09:58:10 BRT"
+    passos: |
+      1. Restaurar o ambiente com `seed.py --reset` e iniciar `unit-01` para o aluno `202601001`.
+      2. Em uma questão pendente (`unit-01/par-ou-impar`), gravar `solution.py` UTF-8 válido contendo `sys.stdout.write('BEFORE_NUL\\x00AFTER_NUL\\n')` seguido de `raise RuntimeError(...)` e executar `unicode submit par-ou-impar -u unit-01`.
+      3. Substituir `solution.py` por uma solução válida normal e executar `unicode submit par-ou-impar -u unit-01` novamente.
+    esperado: >-
+      O servidor deve sanitizar caracteres NUL antes de persistir `attempts.output`, concluir a
+      finalização da tentativa #1 sem erro interno e aceitar normalmente a submissão #2.
+    obtido: >-
+      A submissão #1 retornou `exit=1` (`Erro: erro interno no servidor`) e deixou `attempts(id=9)`
+      presa em `status='running'` com `finished_at=NULL` no PostgreSQL. A submissão #2 foi rejeitada
+      com `Erro: já existe uma submissão em execução para a questão 'par-ou-impar'`, travando a
+      questão até reinício manual do daemon. (Em `SE-01-07`, `\x00` literal no arquivo-fonte também
+      gerou `internal_error` cru em vez de erro de validação.)
+    diagnostico: >-
+      Em `src/unicode/services/submissions.py` (`finalize_attempt` e `submit_solution`), a Fase A
+      (`reserve_attempt`) faz commit da tentativa em `status='running'`, mas a Fase C tenta executar
+      `UPDATE attempts SET output = %s` com `diagnostic_output` contendo `0x00`, que é rejeitado pelo
+      tipo `TEXT` do PostgreSQL. Sem sanitização de `\x00` nem fallback defensivo de finalização, a
+      tentativa permanece órfã em `running`.
+    evidencia_id: CT-060
+
+  - id: DEF-008
+    titulo: "Ausência de truncamento em attempts.output (10 MB persistidos no PostgreSQL) e escrita ilimitada em /dev/shm na sandbox"
+    origem: "SE-01 (SE-01-04) / CT-061"
+    requisito: "RN11, RNF03"
+    severidade: "Alta (S2 / P2)"
+    data_evidencia: "10/12/2026 09:58:16 BRT"
+    passos: |
+      1. Restaurar o banco com `seed.py --reset` e iniciar `unit-01` para `202601004`.
+      2. Submeter `solution.py` que tenta gravar 20 MB em `/tmp`, grava 20 MB em `/dev/shm` e imprime 10.240 linhas de 1.024 bytes (~10 MB) em `stdout`, levantando `RuntimeError`.
+      3. Consultar `octet_length(output)` e o texto de `attempts.output` no PostgreSQL.
+    esperado: >-
+      A saída persistida em `attempts.output` deve ser truncada a um limite seguro (ex.: <= 64 KB) e
+      a sandbox deve limitar `/dev/shm` (`--shm-size`) impedindo escrita de 20 MB.
+    obtido: >-
+      Em 3,69 s, `attempts.output` armazenou `10.497.058` bytes (`10,01 MB`) sem nenhum truncamento no
+      PostgreSQL; `/tmp` bloqueou em 16 MB (`ENOSPC`), mas `/dev/shm` permitiu gravação integral de
+      20 MB (`DEV_SHM_WRITE_OK=20971520`).
+    diagnostico: >-
+      `docker/sandbox/sandbox_entry.py` e `src/unicode/sandbox/runner.py` não impõem teto de tamanho na
+      captura de `stdout`/`stderr`/`diagnostic_output`, viabilizando amplificação de memória/disco no
+      daemon e no PostgreSQL. Adicionalmente, `_build_docker_run_cmd` restringe `/tmp` a `16m`, mas
+      omite `--shm-size`, mantendo o padrão de 64 MB do Docker em `/dev/shm`.
+    evidencia_id: CT-061
+
+  - id: DEF-009
+    titulo: "Falta de confinamento ao workspace em --arquivo, seguimento de junctions e path traversal no slug em unicode test"
+    origem: "SE-01 (SE-01-06) / CT-062"
+    requisito: "RF03, RF04, RNF02"
+    severidade: "Alta (S2 / P2)"
+    data_evidencia: "10/12/2026 09:58:19 BRT"
+    passos: |
+      1. Com `unit-01` iniciada para `202601004` e solução válida na 2ª questão sorteada, executar `unicode test ../unit-01/<slug>` a partir do workspace do aluno.
+      2. Executar `unicode submit <slug> -u unit-01 --arquivo <repo>/pyproject.toml` apontando para arquivo fora de `UNICODE_STUDENT_WORKSPACE_DIR`.
+      3. Inspecionar os códigos de saída e a coluna `attempts.code` no PostgreSQL.
+    esperado: >-
+      Ambos os comandos devem ser rejeitados localmente pela CLI (`exit != 0`) por violarem o formato
+      de slug e o confinamento a `UNICODE_STUDENT_WORKSPACE_DIR`, sem gravar arquivo externo no banco.
+    obtido: >-
+      `unicode test ../unit-01/inverter-string` aceitou path traversal no slug (`exit=0`) e executou
+      localmente; `unicode submit --arquivo pyproject.toml` leu arquivo fora do workspace e persistiu
+      1.408 caracteres de `pyproject.toml` em `attempts.code` no PostgreSQL (em `SE-01-06`, junctions
+      apontando para fora do workspace também foram seguidas).
+    diagnostico: >-
+      Em `src/unicode/cli_student.py`, `resolve_local_question_files()` resolve `file_path.resolve()`
+      e concatena `child / slug / "solution.py"` sem verificar se o caminho resolvido permanece dentro
+      de `workspace_dir.resolve()` (`is_relative_to`) nem rejeitar `..`, `/` ou `\` no argumento `slug`.
+    evidencia_id: CT-062
+
+  - id: DEF-010
+    titulo: "CSV Formula Injection (CWE-1236) na exportação de notas em GET /api/export.csv"
+    origem: "SE-02 (SE-02-06, SE-02-10, SE-02-11) / CT-064"
+    requisito: "RF08, PM09"
+    severidade: "Alta (S2 / P2)"
+    data_evidencia: "10/12/2026 09:58:25 BRT"
+    passos: |
+      1. Restaurar o banco com `seed.py --reset` e cadastrar via `POST /api/students` o aluno `202690003` com nome `=CMD|' /C calc'!A0`, email `formula@aluno.dev` e turma `TURMA-EXP`.
+      2. Baixar as notas da unidade via `GET /api/export.csv?unit=unit-01` (ou botão `Exportar Notas da Unidade (.CSV)` no painel).
+      3. Inspecionar os bytes literais da linha do aluno `202690003`.
+    esperado: >-
+      Células iniciadas por `=`, `+`, `-`, `@`, `\t` ou `\r` devem ser neutralizadas (ex.: prefixadas
+      com apóstrofo `'`) antes de gravar no CSV, evitando execução de fórmulas ao abrir no Excel/Calc.
+    obtido: >-
+      A API retornou HTTP 200 exportando literalmente os bytes
+      `b"202690003,formula@aluno.dev,=CMD|' /C calc'!A0,TURMA-EXP,unit-01,0.0"` sem qualquer escape de
+      fórmula e sem BOM UTF-8 (`\xef\xbb\xbf`).
+    diagnostico: >-
+      Em `src/unicode/services/grades.py` (`format_grades_csv`), os campos textuais (`registration`,
+      `email`, `name`, `class_group`) são enviados diretamente a `csv.writer` sem neutralização contra
+      CSV Formula Injection (CWE-1236).
+    evidencia_id: CT-064
+
+  - id: DEF-011
+    titulo: "Exclusão de turma inteira pela UI (Apagar Turma -> DELETE /api/students/classes/{class_group}) falha com HTTP 500"
+    origem: "SE-02 (SE-02-04) / CT-065"
+    requisito: "RF08, PM06"
+    severidade: "Crítica (S1 / P1)"
+    data_evidencia: "10/12/2026 09:58:29 BRT"
+    passos: |
+      1. Autenticar no painel web (`http://127.0.0.1:8000/login`) como `admin@unicode.local` e acessar `/alunos`.
+      2. Filtrar pela turma `Turma TURMA-B`, clicar em `Apagar Turma TURMA-B` e confirmar no botão `Apagar Turma` do `ConfirmDeleteModal`.
+      3. Observar a resposta na aba Network, o toast na UI e a tabela `students` no PostgreSQL.
+    esperado: >-
+      `DELETE /api/students/classes/TURMA-B` deve retornar HTTP 200, excluir os alunos e registros
+      dependentes de `TURMA-B`, fechar o modal e atualizar a tela.
+    obtido: >-
+      `DELETE /api/students/classes/TURMA-B` retornou `HTTP 500 Internal Server Error` em texto puro;
+      a UI exibiu o toast genérico `Erro HTTP 500`, manteve o `ConfirmDeleteModal` aberto e preservou
+      a aluna `202601004` (`Camila Rocha`) intacta no PostgreSQL.
+    diagnostico: >-
+      Em `src/unicode/services/students.py` (`delete_class_group()`), o endpoint administrativo executa
+      `DELETE FROM sessions WHERE student_registration = ANY(%s)` sob a role `unicode_panel`. A migration
+      `0003_panel_write_permissions.py` concedeu `DELETE` em `sessions` à role `unicode_panel`, mas sem
+      privilégio `SELECT` na tabela `sessions` (omitido na `0002_role_grants.py`), exigido pelo
+      PostgreSQL para avaliar a cláusula `WHERE student_registration = ANY(%s)`, resultando em
+      `InsufficientPrivilege` / `HTTP 500` (mesma causa-raiz do `DEF-002`, porém bloqueando aqui o
+      endpoint distinto de exclusão de turma inteira). Além disso, o modal destrutivo em lote não exige
+      confirmação nominal da turma.
+    evidencia_id: CT-065
+
+  - id: DEF-012
+    titulo: "Divergência entre o cabeçalho CSV documentado no ImportCsvModal (registration,email,name,class_group) e o parser do backend"
+    origem: "SE-02 (SE-02-07) / CT-066"
+    requisito: "RF06, RF08, RN10"
+    severidade: "Alta (S2 / P2)"
+    data_evidencia: "10/12/2026 09:58:31 BRT"
+    passos: |
+      1. Em `/alunos`, clicar em `Importar CSV` e observar a instrução destacada: `Formato esperado do cabeçalho CSV: registration,email,name,class_group`.
+      2. Criar um arquivo CSV com exatamente esse cabeçalho e uma linha válida (`202690020,docheader@aluno.dev,Aluno Cabecalho Modal,TURMA-EXP`).
+      3. Selecionar o arquivo no `ImportCsvModal` e clicar em `Enviar e Importar`.
+    esperado: >-
+      O arquivo seguindo o cabeçalho oficial documentado no próprio modal deve ser aceito com HTTP 200
+      e importar o aluno `202690020` no PostgreSQL.
+    obtido: >-
+      `POST /api/students/import-csv` rejeitou o arquivo com `HTTP 400 Bad Request` e payload
+      `{"detail":"coluna obrigatória ausente (esperadas: 'email' e 'matricula')"}`; nenhum aluno foi
+      criado no banco.
+    diagnostico: >-
+      `web/src/components/organisms/ImportCsvModal.tsx` (linhas 108–111) orienta o professor a usar
+      cabeçalhos em inglês (`registration,email,name,class_group`), mas `_normalize_header_name()` em
+      `src/unicode/services/students.py` aceita apenas nomes em português (`matricula`, `email`/`mail`,
+      `nome`, `turma`), fazendo o fluxo falhar quando o usuário segue a instrução da interface.
+    evidencia_id: CT-066
+
+  - id: DEF-013
+    titulo: "Ausência de validação de matrícula numérica e limite de tamanho do nome no StudentModal/POST /api/students gera aluno zumbi (HTTP 405) e overflow horizontal"
+    origem: "SE-02 (SE-02-08) / CT-067"
+    requisito: "RF08, RN10, PM06"
+    severidade: "Alta (S2 / P2)"
+    data_evidencia: "10/12/2026 09:58:34 BRT"
+    passos: |
+      1. Em `/alunos`, clicar em `Novo Aluno` e cadastrar matrícula `2026/01`, nome com 320 caracteres (`'A'*320`), email `slash@aluno.dev` e turma `TURMA-EXP`.
+      2. Observar o layout horizontal da tabela `/alunos`.
+      3. Clicar em `Editar` na linha `2026/01` e salvar (`Salvar Aluno`); em seguida clicar em `Histórico`.
+    esperado: >-
+      Tanto o `StudentModal` quanto `POST /api/students` devem rejeitar matrículas não numéricas (com
+      `/`) e nomes acima de um limite máximo com `HTTP 400`, preservando o layout da tabela e as rotas.
+    obtido: >-
+      `POST /api/students` aceitou com `HTTP 201 Created` e gravou no PostgreSQL; o nome de 320 chars
+      estourou a largura da tabela (`scrollWidth=3631px > 1230px`); tentar editar disparou
+      `PUT /api/students/2026%2F01 -> HTTP 405 Method Not Allowed` (registro ineditável); clicar em
+      `Histórico` (`/alunos/2026/01`) quebrou a rota SPA e redirecionou para `/`.
+    diagnostico: >-
+      Diferente de `parse_students_csv` (que valida `_REGISTRATION_RE = ^[0-9]+$`), `create_student()`
+      em `src/unicode/services/students.py` e `StudentModal.tsx` não validam formato numérico nem
+      comprimento máximo dos campos. Quando a matrícula contém `/`, o Starlette/FastAPI decodifica
+      `%2F`, deixa de casar `PUT /api/students/{registration}` e cai no catch-all `GET /{full_path:path}`,
+      retornando 405; no React Router, `/alunos/2026/01` também não casa `/alunos/:registration`.
+    evidencia_id: CT-067
+
+  - id: DEF-014
+    titulo: "Ausência de timeout de leitura no socket IPC do unicode-daemon (Slowloris) e oráculo de test_eval.py em disco antes da validação no banco"
+    origem: "SE-01 (SE-01-08)"
+    requisito: "RNF02, RNF03, RNF04"
+    severidade: "Média (S3 / P3)"
+    data_evidencia: "10/12/2026 09:20:37 BRT"
+    passos: |
+      1. Abrir conexão TCP crua para `127.0.0.1:19099` (`unicode-daemon`) e enviar um fragmento JSON sem delimitador `\n`, mantendo o socket aberto por 2,5 s+.
+      2. Enviar em outra conexão IPC crua uma requisição `submit` autenticada com `unit_code=".."` e `question_slug="questions/unit-01/inverter-string"`.
+    esperado: >-
+      O daemon deve encerrar conexões parciais/ociosas após timeout curto de leitura e validar o
+      formato de `unit_code`/`question_slug` e a propriedade da questão no banco antes de consultar
+      caminhos em disco.
+    obtido: >-
+      A conexão parcial sem `\n` permaneceu aberta indefinidamente (`STILL_OPEN_AFTER_2.5s`), mantendo
+      a thread do servidor bloqueada (risco de Slowloris / exaustão de threads). Na requisição IPC com
+      `unit_code=".."`, a checagem de existência de `test_eval.py` em disco atravessou o path traversal
+      e só foi barrada depois na consulta ao banco (`not_found`), atuando como oráculo de filesystem.
+    diagnostico: >-
+      Em `src/unicode/daemon/server.py`, `_DaemonRequestHandler` herda `StreamRequestHandler` sem
+      configurar `self.request.settimeout(...)` sobre `ThreadingMixIn`. Em
+      `src/unicode/services/submissions.py` (`submit_solution`), a resolução do caminho de
+      `test_eval.py` em disco antecede `reserve_attempt()` e a validação de formato dos identificadores.
+    evidencia_id: SE-01-08
+
+  - id: DEF-015
+    titulo: "HTTP 500 em CSV com byte NUL (\\x00), rejeição de Excel ANSI (cp1252) com exceção crua em inglês e exposição pública de /api/docs e /api/openapi.json"
+    origem: "SE-02 (SE-02-05, SE-02-11)"
+    requisito: "RF06, RF08, RNF02"
+    severidade: "Média (S3 / P3)"
+    data_evidencia: "10/12/2026 09:36:20 BRT"
+    passos: |
+      1. Em `/alunos` -> `Importar CSV`, enviar um CSV UTF-8 contendo byte NUL (`0x00`) no campo `nome` (`nul_utf8.csv`).
+      2. Enviar um CSV salvo em codificação Excel Windows PT-BR (`cp1252` com `"João Ação"`).
+      3. Requisitar `GET /api/docs` e `GET /api/openapi.json` sem cabeçalho `Authorization`.
+    esperado: >-
+      CSV com byte NUL deve retornar `HTTP 400` com mensagem amigável em PT-BR (nunca `HTTP 500`);
+      CSV `cp1252` deve ser aceito via fallback ou rejeitado em PT-BR sem exceção interna em inglês;
+      `/api/docs` e `/api/openapi.json` não devem ficar expostos publicamente sem autenticação.
+    obtido: >-
+      `nul_utf8.csv` disparou `HTTP 500 Internal Server Error` no `INSERT` do PostgreSQL; `excel_latin1.csv`
+      falhou com `HTTP 400` exibindo na UI `"falha ao decodificar arquivo CSV: 'utf-8' codec can't decode byte 0xe3 in position 60: invalid continuation byte"`;
+      `GET /api/docs` (1.032 B) e `GET /api/openapi.json` (7.772 B) responderam `HTTP 200 OK` sem autenticação (`SE-02-11`).
+    diagnostico: >-
+      Em `src/unicode/services/students.py`, `parse_students_csv` não rejeita bytes `\x00` nem aplica
+      fallback controlado de decodificação `cp1252`, e `import_students` captura apenas `UniqueViolation`
+      deixando erros de encoding/NUL do `psycopg` subirem como HTTP 500. Em `src/unicode/web/app.py`,
+      `create_app()` expõe `docs_url="/api/docs"` e `openapi_url="/api/openapi.json"` sem dependência
+      de autenticação `require_admin`.
+    evidencia_id: SE-02-05
+    evidencias_extras:
+      - SE-02-11

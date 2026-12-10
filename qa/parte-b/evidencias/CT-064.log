@@ -1,0 +1,27 @@
+=== CT-064 | 10/12/2026 09:58:25 BRT | Situação: Falhou ===
+Caso de Teste: Neutralização de CSV Formula Injection em GET /api/export.csv
+Commit: 4d99ccd
+==============================================================================
+$ POST /api/students (nome =CMD|' /C calc'!A0) && GET /api/export.csv?unit=unit-01
+
+--- 1. Cadastro do aluno com payload de fórmula ---
+POST /api/students -> HTTP 201
+Body: {"registration":"202690003","email":"formula@aluno.dev","name":"=CMD|' /C calc'!A0","class_group":"TURMA-EXP"}
+
+--- 2. Exportação de notas GET /api/export.csv?unit=unit-01 ---
+HTTP 200 | Content-Type: text/csv; charset=utf-8 | Content-Disposition: attachment; filename="notas-unit-01.csv"
+Tamanho: 379 bytes | UTF-8 BOM presente: False
+Linha 202690003 (texto): 202690003,formula@aluno.dev,=CMD|' /C calc'!A0,TURMA-EXP,unit-01,0.0
+Linha 202690003 (bytes): b"202690003,formula@aluno.dev,=CMD|' /C calc'!A0,TURMA-EXP,unit-01,0.0"
+Fórmula exportada crua (CWE-1236): True
+
+--- CSV completo retornado ---
+matricula,email,nome,turma,unidade,pontos
+202601001,lucas.silva@aluno.dev,Lucas Silva,TURMA-A,unit-01,0.5
+202601002,beatriz.mendes@aluno.dev,Beatriz Mendes,TURMA-A,unit-01,0.0
+202601003,rodrigo.souza@aluno.dev,Rodrigo Souza,TURMA-A,unit-01,0.0
+202601004,camila.rocha@aluno.dev,Camila Rocha,TURMA-B,unit-01,0.0
+202690003,formula@aluno.dev,=CMD|' /C calc'!A0,TURMA-EXP,unit-01,0.0
+
+=== Conclusão (10/12/2026 09:58:25 BRT) ===
+CSV Formula Injection (CWE-1236) confirmado em GET /api/export.csv?unit=unit-01 (HTTP 200): a célula '=CMD|' /C calc'!A0' foi exportada literalmente sem escape/apóstrofo (b"202690003,formula@aluno.dev,=CMD|' /C calc'!A0,TURMA-EXP,unit-01,0.0") e sem BOM UTF-8.

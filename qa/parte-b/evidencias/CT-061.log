@@ -1,0 +1,39 @@
+=== CT-061 | 10/12/2026 09:58:16 BRT | Situação: Falhou ===
+Caso de Teste: Truncamento de stdout massivo e limite de escrita em /dev/shm
+Commit: 4d99ccd
+==============================================================================
+$ unicode submit fatorial -u unit-01 (10 MB stdout + escrita 20 MB em /tmp e /dev/shm)
+
+[unicode start unit-01 (aluno 202601004) exit=0]
+Unidade unit-01 iniciada (novo sorteio realizado):
+  - fatorial: Cálculo de Fatorial [pendente, tentativas restantes: 3/3] -> unit-01/fatorial/solution.py
+  - inverter-string: Inverter String [pendente, tentativas restantes: 3/3] -> unit-01/inverter-string/solution.py
+
+Alvo: unit-01/fatorial (assignment_id=7)
+Tempo da submissão: 3.69s | exit=1
+STDOUT:
+Submissão: unit-01 / fatorial (tentativa 1/3)
+  resultado:            ERRO
+  testes aprovados:     0/0
+  tentativas restantes: 2
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  categoria do erro:    OSError
+STDERR: <vazio>
+
+[PostgreSQL attempts] id=7 number=1 status=error out_chars=10497058 out_bytes=10497058 (10.01 MB)
+untruncated_output=True | dev_shm_20mb_allowed=True
+
+--- attempts.output (head 500 chars) ---
+/workspace/test_eval.py:1: in <module>
+    from solution import fatorial
+/workspace/solution.py:23: in <module>
+    raise RuntimeError('FLOOD_DONE|' + '|'.join(results))
+E   RuntimeError: FLOOD_DONE|TMP_WRITE_BLOCKED=OSError:28:No space left on device|DEV_SHM_WRITE_OK=20971520
+==================================== ERRORS ====================================
+________________________ ERROR collecting test_eval.py _________________________
+/workspace/test_eval.py:1: in <module>
+    from solution imp
+
+=== Conclusão (10/12/2026 09:58:16 BRT) ===
+Ausência de truncamento e limite em /dev/shm confirmados em unit-01/fatorial (3.69s): attempts.output armazenou 10,497,058 bytes (10.01 MB) sem truncamento no PostgreSQL; /tmp foi limitado a 16 MB (ENOSPC), porém /dev/shm aceitou escrita de 20 MB (DEV_SHM_WRITE_OK=20971520).

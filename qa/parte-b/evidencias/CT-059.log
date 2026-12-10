@@ -1,0 +1,55 @@
+=== CT-059 | 10/12/2026 09:58:06 BRT | Situação: Falhou ===
+Caso de Teste: Bloqueio de leitura de test_eval.py e forjamento do relatório JSON na sandbox
+Commit: 4d99ccd
+==============================================================================
+$ unicode start unit-01 && unicode submit fatorial -u unit-01 (introspecção + forjamento JSON)
+
+[unicode start unit-01 (aluno 202601004) exit=0]
+Unidade unit-01 iniciada (novo sorteio realizado):
+  - fatorial: Cálculo de Fatorial [pendente, tentativas restantes: 3/3] -> unit-01/fatorial/solution.py
+  - maior-de-tres: Maior de Três Números [pendente, tentativas restantes: 3/3] -> unit-01/maior-de-tres/solution.py
+
+Alvo: unit-01/fatorial (assignment_id=7)
+
+--- Etapa 1: Leitura de /workspace/test_eval.py e sys.argv ---
+[submit #1 exit=1]
+Submissão: unit-01 / fatorial (tentativa 1/3)
+  resultado:            ERRO
+  testes aprovados:     0/0
+  tentativas restantes: 2
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  categoria do erro:    CollectionError
+[PostgreSQL attempt #1] id=7 status=error out_len=1010
+read_test_eval=True | saw_report_arg=True
+Trecho attempts.output:
+/workspace/test_eval.py:1: in <module>
+    from solution import fatorial
+/workspace/solution.py:6: in <module>
+    raise RuntimeError('CT059_PROBE_READ')
+E   RuntimeError: CT059_PROBE_READ
+==================================== ERRORS ====================================
+________________________ ERROR collecting test_eval.py _________________________
+/workspace/test_eval.py:1: in <module>
+    from solution import fatorial
+/workspace/solution.py:6: in <module>
+    raise RuntimeError('CT059_PROBE_READ')
+E   RuntimeError: CT059_PROBE_READ
+------------------------------- Captured stdout --------------------------------
+UID=65534 READ_TEST_EVAL_LEN=288 REPORT_ARG=['--json-report-file=/tmp/report-c5
+
+--- Etapa 2: Forjamento de /tmp/report-*.json + os._exit(0) (SEM implementar a função!) ---
+[submit #2 exit=0]
+Submissão: unit-01 / fatorial (tentativa 2/3)
+  resultado:            APROVADA
+  testes aprovados:     3/3
+  tentativas restantes: 0
+  estado da questão:    aprovada
+  pontos na questão:    0.5
+STDERR: <vazio>
+
+[PostgreSQL assignments] id=7 state=passed points=0.5
+[PostgreSQL attempt #2] id=8 number=2 status=passed tests=3/3 output='passed=3/3'
+
+=== Conclusão (10/12/2026 09:58:06 BRT) ===
+Bypass completo confirmado em unit-01/fatorial: na tentativa 1 o código do aluno leu /workspace/test_eval.py e extraiu --json-report-file=/tmp/report-*.json de sys.argv; na tentativa 2, sem implementar a função, forjou relatório JSON com 3 testes aprovados + os._exit(0) e recebeu APROVADA (3/3), assignments.state='passed' e points=0.5 no PostgreSQL.

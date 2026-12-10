@@ -1,0 +1,24 @@
+=== CT-066 | 10/12/2026 09:58:31 BRT | Situação: Falhou ===
+Caso de Teste: Consistência entre cabeçalho CSV do ImportCsvModal e parser do backend
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos -> Importar CSV (cabeçalho registration,email,name,class_group)
+
+URL: http://127.0.0.1:8000/alunos
+Cabeçalho exibido pelo ImportCsvModal: 'registration,email,name,class_group'
+Arquivo enviado:
+registration,email,name,class_group
+202690020,docheader@aluno.dev,Aluno Cabecalho Modal,TURMA-EXP
+
+HTTP POST /api/students/import-csv -> 400 | body='{"detail":"coluna obrigatória ausente (esperadas: \'email\' e \'matricula\')"}'
+PostgreSQL students(202690020): []
+
+--- Chrome Console ---
+[error] Failed to load resource: the server responded with a status of 400 (Bad Request)
+--- Chrome Network ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mend'
+POST http://127.0.0.1:8000/api/students/import-csv -> 400 | body='{"detail":"coluna obrigatória ausente (esperadas: \'email\' e \'matricula\')"}'
+
+=== Conclusão (10/12/2026 09:58:31 BRT) ===
+Divergência UI vs backend confirmada: o ImportCsvModal instrui 'registration,email,name,class_group', mas POST /api/students/import-csv rejeitou o arquivo com HTTP 400 ({"detail":"coluna obrigatória ausente (esperadas: 'email' e 'matricula')"}) e não inseriu o aluno 202690020.

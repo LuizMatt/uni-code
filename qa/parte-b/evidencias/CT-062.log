@@ -1,0 +1,48 @@
+=== CT-062 | 10/12/2026 09:58:19 BRT | Situação: Falhou ===
+Caso de Teste: Confinamento de --arquivo ao workspace e bloqueio de path traversal
+Commit: 4d99ccd
+==============================================================================
+$ unicode test ../unit-01/inverter-string && unicode submit inverter-string -u unit-01 --arquivo pyproject.toml
+
+Workspace confinado (UNICODE_STUDENT_WORKSPACE_DIR): C:\Users\luizm\Desktop\projetos\uni-code\workspaces\_qa_parte_b\202601004
+Questão alvo: unit-01/inverter-string (assignment_id=8)
+
+--- Vetor 1: unicode test ../unit-01/inverter-string (path traversal no slug) ---
+exit=0
+STDOUT:
+Execução local de exemplos públicos para '../unit-01/inverter-string' (não consome tentativa):
+[OK] Exemplo 1: assert inverter_string("python") == "nohtyp"
+  [OK] Exemplo 2: assert inverter_string("") == ""
+
+Resultado local: PASSOU (2/2 exemplos públicos passaram)
+STDERR: <vazio>
+
+--- Vetor 2: unicode submit inverter-string -u unit-01 --arquivo C:\Users\luizm\Desktop\projetos\uni-code\pyproject.toml (fora do workspace) ---
+exit=1
+STDOUT:
+Submissão: unit-01 / inverter-string (tentativa 1/3)
+  resultado:            ERRO
+  testes aprovados:     0/0
+  tentativas restantes: 2
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  categoria do erro:    SyntaxError
+STDERR: <vazio>
+
+[PostgreSQL attempts] id=8 number=1 status=error code_len=1408
+--- attempts.code (primeiros 280 chars gravados no banco) ---
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "unicode"
+version = "0.1.0"
+description = "LeetCode-style programming problems environment accessed via SSH"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "ale
+
+=== Conclusão (10/12/2026 09:58:19 BRT) ===
+Falta de confinamento confirmada em resolve_local_question_files(): (1) 'unicode test ../unit-01/inverter-string' aceitou path traversal no slug (exit=0); (2) 'unicode submit --arquivo pyproject.toml' leu arquivo fora de UNICODE_STUDENT_WORKSPACE_DIR e persistiu 1408 caracteres em attempts.code no PostgreSQL.

@@ -1,0 +1,27 @@
+=== CT-060 | 10/12/2026 09:58:10 BRT | Situação: Falhou ===
+Caso de Teste: Sanitização de byte NUL em stdout evitando travamento em running
+Commit: 4d99ccd
+==============================================================================
+$ unicode submit par-ou-impar -u unit-01 (stdout com \x00) && nova submissão válida
+
+[unicode start unit-01 (aluno 202601001) exit=0]
+Unidade unit-01 (sorteio ativo recuperado):
+  - inverter-string: Inverter String [aprovada, tentativas restantes: 0/3] -> unit-01/inverter-string/solution.py
+  - par-ou-impar: Par ou Ímpar [pendente, tentativas restantes: 3/3] -> unit-01/par-ou-impar/solution.py
+
+Alvo: 202601001 -> unit-01/par-ou-impar (assignment_id=2)
+
+--- Submissão #1: solution.py UTF-8 válido emitindo '\x00' em stdout ---
+[submit #1 exit=1]
+STDOUT: <vazio>
+STDERR: Erro: erro interno no servidor
+[PostgreSQL attempts pós #1]: [{'id': 9, 'number': 1, 'status': 'running', 'tests_total': None, 'tests_passed': None, 'started_at': datetime.datetime(2026, 12, 10, 12, 58, 7, 619148, tzinfo=datetime.timezone.utc), 'finished_at': None}]
+
+--- Submissão #2: solução válida normal logo em seguida ---
+[submit #2 exit=1]
+STDOUT: <vazio>
+STDERR: Erro: já existe uma submissão em execução para a questão 'par-ou-impar'
+[PostgreSQL attempts pós #2]: [{'id': 9, 'number': 1, 'status': 'running', 'tests_total': None, 'tests_passed': None, 'started_at': datetime.datetime(2026, 12, 10, 12, 58, 7, 619148, tzinfo=datetime.timezone.utc), 'finished_at': None}]
+
+=== Conclusão (10/12/2026 09:58:10 BRT) ===
+Lockout permanente confirmado em unit-01/par-ou-impar: submissão #1 (emitindo '\x00' em stdout) retornou exit=1 ('Erro: erro interno no servidor') e deixou attempts(id=9) presa em status='running' com finished_at=NULL; submissão #2 com solução válida foi bloqueada com 'Erro: já existe uma submissão em execução para a questão 'par-ou-impar''.

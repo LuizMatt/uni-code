@@ -1,0 +1,30 @@
+=== CT-068 | 10/12/2026 09:58:41 BRT | Situação: Passou ===
+Caso de Teste: Regressão XSS em /alunos e /alunos/{reg} + proteção pós-logout
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos + /alunos/202690004 (XSS) -> Sair -> Voltar -> sessionStorage.clear()+reload
+
+--- 1. Aluno XSS cadastrado via POST /api/students (HTTP 201) ---
+{"registration":"202690004","email":"xss@aluno.dev","name":"<img src=x onerror=alert(1)>","class_group":"<b>TURMA</b>"}
+
+--- 2. Auditoria DOM em /alunos ---
+{"injectedImg": 0, "injectedBold": 0, "hasLiteralImgText": true, "hasLiteralBoldText": true}
+
+--- 3. Auditoria DOM em /alunos/202690004 (print salvo em CT-068.png) ---
+{"injectedImg": 0, "injectedBold": 0, "hasLiteralImgText": true, "hasLiteralBoldText": true}
+
+--- 4. Sessão: Logout, Voltar e sessionStorage.clear() + reload ---
+URL pós-logout: http://127.0.0.1:8000/login
+URL pós-history.back(): http://127.0.0.1:8000/login
+URL pós-sessionStorage.clear()+reload(/alunos): http://127.0.0.1:8000/login
+Vazamento de dados após limpeza: False
+
+--- Chrome Dialogs ---
+(0 dialogs)
+--- Chrome PageErrors ---
+(0 pageerrors)
+--- Chrome Console ---
+(vazio)
+
+=== Conclusão (10/12/2026 09:58:41 BRT) ===
+Regressão XSS e controle de sessão aprovados: payloads '<img src=x onerror=alert(1)>' e '<b>TURMA</b>' foram escapados como texto puro em /alunos e /alunos/202690004 (0 dialogs, 0 pageerrors, 0 tags injetadas); logout, botão Voltar e reload pós-sessionStorage.clear() redirecionaram imediatamente para /login sem vazamento.
