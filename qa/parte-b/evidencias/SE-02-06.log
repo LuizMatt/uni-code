@@ -1,0 +1,211 @@
+=== SE-02-06 (SE-02) | 10/12/2026 09:36:24 BRT | Status: Achado ===
+Experimento: ImportCsvModal com formula_xss.csv (Formula Injection + HTML/XSS)
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos -> Importar CSV (formula_xss.csv) -> Concluir
+
+Ação: Enviar formula_xss.csv via ImportCsvModal e inspecionar resposta, tabela /alunos, DOM e PostgreSQL.
+--- Texto visível no modal após envio ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Alunos e Notas
+
+Notas por unidade e pontuação total acumulada.
+
+Todas as Turmas
+Turma <b>TURMA</b>
+Turma TURMA-A
+Turma TURMA-B
+Turma TURMA-EXP
+Importar CSV
+Novo Aluno
+MATRÍCULA	NOME / EMAIL	TURMA	UNIT-01	TOTAL	AÇÕES
+202601001	
+Lucas Silva
+lucas.silva@aluno.dev
+	TURMA-A	0.5	0.5	
+Editar
+Excluir
+Histórico
+
+202601002	
+Beatriz Mendes
+beatriz.mendes@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601003	
+Rodrigo Souza
+rodrigo.souza@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601004	
+Camila Rocha
+camila.rocha@aluno.dev
+	TURMA-B	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690001	
+Aluno BOM
+bom.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690002	
+Aluno Ponto Virgula
+pv.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690003	
+=CMD|' /C calc'!A0
+formula@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690004	
+<img src=x onerror=alert(1)>
+xss@aluno.dev
+	<b>TURMA</b>	-	0.0	
+Editar
+Excluir
+Histórico
+Importar Alunos via CSV
+Fechar
+Importação Concluída
+2
+CRIADOS
+0
+ATUALIZADOS
+0
+INALTERADOS
+Importar outro arquivo
+Concluir
+Sucesso
+Arquivo CSV importado com sucesso!
+
+--- Texto visível na tabela /alunos após Concluir ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Alunos e Notas
+
+Notas por unidade e pontuação total acumulada.
+
+Todas as Turmas
+Turma <b>TURMA</b>
+Turma TURMA-A
+Turma TURMA-B
+Turma TURMA-EXP
+Importar CSV
+Novo Aluno
+MATRÍCULA	NOME / EMAIL	TURMA	UNIT-01	TOTAL	AÇÕES
+202601001	
+Lucas Silva
+lucas.silva@aluno.dev
+	TURMA-A	0.5	0.5	
+Editar
+Excluir
+Histórico
+
+202601002	
+Beatriz Mendes
+beatriz.mendes@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601003	
+Rodrigo Souza
+rodrigo.souza@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601004	
+Camila Rocha
+camila.rocha@aluno.dev
+	TURMA-B	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690001	
+Aluno BOM
+bom.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690002	
+Aluno Ponto Virgula
+pv.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690003	
+=CMD|' /C calc'!A0
+formula@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690004	
+<img src=x onerror=alert(1)>
+xss@aluno.dev
+	<b>TURMA</b>	-	0.0	
+Editar
+Excluir
+Histórico
+Sucesso
+Arquivo CSV importado com sucesso!
+
+--- Verificação DOM XSS ---
+img[src='x'] injetadas no DOM: 0
+tags <b> no DOM: []
+
+--- Auditoria PostgreSQL ---
+students(202690003, 202690004): [('202690003', 'formula@aluno.dev', "=CMD|' /C calc'!A0", 'TURMA-EXP'), ('202690004', 'xss@aluno.dev', '<img src=x onerror=alert(1)>', '<b>TURMA</b>')]
+
+--- Chrome DevTools Console ---
+(nenhuma mensagem de console)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mendes@aluno.dev","name":"Beatriz Mendes","c'
+POST http://127.0.0.1:8000/api/students/import-csv -> 200 | body='{"created":2,"updated":0,"unchanged":0,"has_errors":false,"errors":[],"warnings":[]}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mendes@aluno.dev","name":"Beatriz Mendes","c'
+
+=== Observação (09h36) ===
+formula_xss.csv aceito com HTTP 200 (created=2, 0 erros/avisos): '=CMD|' /C calc'!A0', '<img src=x onerror=alert(1)>' e '<b>TURMA</b>' persistidos crus no PostgreSQL. React escapou HTML/XSS na tabela (0 dialogs, 0 img/b injetados), mas a fórmula ficou armada para exportação CSV.

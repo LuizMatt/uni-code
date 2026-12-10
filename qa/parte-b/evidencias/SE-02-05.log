@@ -1,0 +1,479 @@
+=== SE-02-05 (SE-02) | 10/12/2026 09:36:20 BRT | Status: Achado ===
+Experimento: ImportCsvModal com BOM, ponto-e-virgula, binario, Latin-1 e byte NUL
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos -> Importar CSV (bom_utf8, ponto_virgula, binario_invalido, excel_latin1, nul_utf8)
+
+### Upload 1: bom_utf8.csv — UTF-8 com BOM (\ufeffemail,matricula,nome,turma)
+Botões do modal: ['Fechar', 'Cancelar', 'Enviar e Importar']
+--- Texto visível após envio ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Alunos e Notas
+
+Notas por unidade e pontuação total acumulada.
+
+Todas as Turmas
+Turma TURMA-A
+Turma TURMA-B
+Turma TURMA-EXP
+Importar CSV
+Novo Aluno
+MATRÍCULA	NOME / EMAIL	TURMA	UNIT-01	TOTAL	AÇÕES
+202601001	
+Lucas Silva
+lucas.silva@aluno.dev
+	TURMA-A	0.5	0.5	
+Editar
+Excluir
+Histórico
+
+202601002	
+Beatriz Mendes
+beatriz.mendes@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601003	
+Rodrigo Souza
+rodrigo.souza@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601004	
+Camila Rocha
+camila.rocha@aluno.dev
+	TURMA-B	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690001	
+Aluno BOM
+bom.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+Importar Alunos via CSV
+Fechar
+Importação Concluída
+1
+CRIADOS
+0
+ATUALIZADOS
+0
+INALTERADOS
+Importar outro arquivo
+Concluir
+Sucesso
+Arquivo CSV importado com sucesso!
+--- PostgreSQL students (5 linhas) ---
+[('202601001', 'lucas.silva@aluno.dev', 'Lucas Silva', 'TURMA-A'), ('202601002', 'beatriz.mendes@aluno.dev', 'Beatriz Mendes', 'TURMA-A'), ('202601003', 'rodrigo.souza@aluno.dev', 'Rodrigo Souza', 'TURMA-A'), ('202601004', 'camila.rocha@aluno.dev', 'Camila Rocha', 'TURMA-B'), ('202690001', 'bom.aluno@aluno.dev', 'Aluno BOM', 'TURMA-EXP')]
+--- Chrome DevTools Console ---
+(nenhuma mensagem de console)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mendes@aluno.dev","name":"Beatriz Mendes","c'
+POST http://127.0.0.1:8000/api/students/import-csv -> 200 | body='{"created":1,"updated":0,"unchanged":0,"has_errors":false,"errors":[],"warnings":[]}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mendes@aluno.dev","name":"Beatriz Mendes","c'
+
+### Upload 2: ponto_virgula.csv — Delimitador ponto-e-virgula (Excel PT-BR ;)
+Botões do modal: ['Fechar', 'Cancelar', 'Enviar e Importar']
+--- Texto visível após envio ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Alunos e Notas
+
+Notas por unidade e pontuação total acumulada.
+
+Todas as Turmas
+Turma TURMA-A
+Turma TURMA-B
+Turma TURMA-EXP
+Importar CSV
+Novo Aluno
+MATRÍCULA	NOME / EMAIL	TURMA	UNIT-01	TOTAL	AÇÕES
+202601001	
+Lucas Silva
+lucas.silva@aluno.dev
+	TURMA-A	0.5	0.5	
+Editar
+Excluir
+Histórico
+
+202601002	
+Beatriz Mendes
+beatriz.mendes@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601003	
+Rodrigo Souza
+rodrigo.souza@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601004	
+Camila Rocha
+camila.rocha@aluno.dev
+	TURMA-B	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690001	
+Aluno BOM
+bom.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690002	
+Aluno Ponto Virgula
+pv.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+Importar Alunos via CSV
+Fechar
+Importação Concluída
+1
+CRIADOS
+0
+ATUALIZADOS
+0
+INALTERADOS
+Importar outro arquivo
+Concluir
+Sucesso
+Arquivo CSV importado com sucesso!
+--- PostgreSQL students (6 linhas) ---
+[('202601001', 'lucas.silva@aluno.dev', 'Lucas Silva', 'TURMA-A'), ('202601002', 'beatriz.mendes@aluno.dev', 'Beatriz Mendes', 'TURMA-A'), ('202601003', 'rodrigo.souza@aluno.dev', 'Rodrigo Souza', 'TURMA-A'), ('202601004', 'camila.rocha@aluno.dev', 'Camila Rocha', 'TURMA-B'), ('202690001', 'bom.aluno@aluno.dev', 'Aluno BOM', 'TURMA-EXP'), ('202690002', 'pv.aluno@aluno.dev', 'Aluno Ponto Virgula', 'TURMA-EXP')]
+--- Chrome DevTools Console ---
+(nenhuma mensagem de console)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mendes@aluno.dev","name":"Beatriz Mendes","c'
+POST http://127.0.0.1:8000/api/students/import-csv -> 200 | body='{"created":1,"updated":0,"unchanged":0,"has_errors":false,"errors":[],"warnings":[]}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mendes@aluno.dev","name":"Beatriz Mendes","c'
+
+### Upload 3: binario_invalido.csv — Arquivo binario nao-UTF-8 (\xff\xfe\x00\x01...)
+Botões do modal: ['Fechar', 'Cancelar', 'Enviar e Importar']
+--- Texto visível após envio ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Alunos e Notas
+
+Notas por unidade e pontuação total acumulada.
+
+Todas as Turmas
+Turma TURMA-A
+Turma TURMA-B
+Turma TURMA-EXP
+Importar CSV
+Novo Aluno
+MATRÍCULA	NOME / EMAIL	TURMA	UNIT-01	TOTAL	AÇÕES
+202601001	
+Lucas Silva
+lucas.silva@aluno.dev
+	TURMA-A	0.5	0.5	
+Editar
+Excluir
+Histórico
+
+202601002	
+Beatriz Mendes
+beatriz.mendes@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601003	
+Rodrigo Souza
+rodrigo.souza@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601004	
+Camila Rocha
+camila.rocha@aluno.dev
+	TURMA-B	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690001	
+Aluno BOM
+bom.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690002	
+Aluno Ponto Virgula
+pv.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+Importar Alunos via CSV
+Fechar
+
+Formato esperado do cabeçalho CSV:
+
+registration,email,name,class_group
+
+Delimitador vírgula (,) ou ponto-e-vírgula (;). Matrícula e email são obrigatórios.
+
+ARQUIVO CSV
+binario_invalido.csv
+0.0 KB
+Cancelar
+Enviar e Importar
+Erro
+falha ao decodificar arquivo CSV: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+--- PostgreSQL students (6 linhas) ---
+[('202601001', 'lucas.silva@aluno.dev', 'Lucas Silva', 'TURMA-A'), ('202601002', 'beatriz.mendes@aluno.dev', 'Beatriz Mendes', 'TURMA-A'), ('202601003', 'rodrigo.souza@aluno.dev', 'Rodrigo Souza', 'TURMA-A'), ('202601004', 'camila.rocha@aluno.dev', 'Camila Rocha', 'TURMA-B'), ('202690001', 'bom.aluno@aluno.dev', 'Aluno BOM', 'TURMA-EXP'), ('202690002', 'pv.aluno@aluno.dev', 'Aluno Ponto Virgula', 'TURMA-EXP')]
+--- Chrome DevTools Console ---
+[error] Failed to load resource: the server responded with a status of 400 (Bad Request)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mendes@aluno.dev","name":"Beatriz Mendes","c'
+POST http://127.0.0.1:8000/api/students/import-csv -> 400 | body='{"detail":"falha ao decodificar arquivo CSV: \'utf-8\' codec can\'t decode byte 0xff in position 0: invalid start byte"}'
+
+### Upload Extra: excel_latin1.csv (ANSI/cp1252 com acentos 'João Ação')
+--- Texto visível após envio ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Alunos e Notas
+
+Notas por unidade e pontuação total acumulada.
+
+Todas as Turmas
+Turma TURMA-A
+Turma TURMA-B
+Turma TURMA-EXP
+Importar CSV
+Novo Aluno
+MATRÍCULA	NOME / EMAIL	TURMA	UNIT-01	TOTAL	AÇÕES
+202601001	
+Lucas Silva
+lucas.silva@aluno.dev
+	TURMA-A	0.5	0.5	
+Editar
+Excluir
+Histórico
+
+202601002	
+Beatriz Mendes
+beatriz.mendes@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601003	
+Rodrigo Souza
+rodrigo.souza@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601004	
+Camila Rocha
+camila.rocha@aluno.dev
+	TURMA-B	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690001	
+Aluno BOM
+bom.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690002	
+Aluno Ponto Virgula
+pv.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+Importar Alunos via CSV
+Fechar
+
+Formato esperado do cabeçalho CSV:
+
+registration,email,name,class_group
+
+Delimitador vírgula (,) ou ponto-e-vírgula (;). Matrícula e email são obrigatórios.
+
+ARQUIVO CSV
+excel_latin1.csv
+0.1 KB
+Cancelar
+Enviar e Importar
+Erro
+falha ao decodificar arquivo CSV: 'utf-8' codec can't decode byte 0xe3 in position 60: invalid continuation byte
+--- PostgreSQL students >= 202690000 ---
+[('202690001', 'bom.aluno@aluno.dev', 'Aluno BOM', 'TURMA-EXP'), ('202690002', 'pv.aluno@aluno.dev', 'Aluno Ponto Virgula', 'TURMA-EXP')]
+--- Chrome DevTools Console ---
+[error] Failed to load resource: the server responded with a status of 400 (Bad Request)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mendes@aluno.dev","name":"Beatriz Mendes","c'
+POST http://127.0.0.1:8000/api/students/import-csv -> 400 | body='{"detail":"falha ao decodificar arquivo CSV: \'utf-8\' codec can\'t decode byte 0xe3 in position 60: invalid continuation byte"}'
+
+### Upload Extra: nul_utf8.csv (UTF-8 com byte NUL 0x00 no nome)
+--- Texto visível após envio ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Alunos e Notas
+
+Notas por unidade e pontuação total acumulada.
+
+Todas as Turmas
+Turma TURMA-A
+Turma TURMA-B
+Turma TURMA-EXP
+Importar CSV
+Novo Aluno
+MATRÍCULA	NOME / EMAIL	TURMA	UNIT-01	TOTAL	AÇÕES
+202601001	
+Lucas Silva
+lucas.silva@aluno.dev
+	TURMA-A	0.5	0.5	
+Editar
+Excluir
+Histórico
+
+202601002	
+Beatriz Mendes
+beatriz.mendes@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601003	
+Rodrigo Souza
+rodrigo.souza@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601004	
+Camila Rocha
+camila.rocha@aluno.dev
+	TURMA-B	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690001	
+Aluno BOM
+bom.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690002	
+Aluno Ponto Virgula
+pv.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+Importar Alunos via CSV
+Fechar
+
+Formato esperado do cabeçalho CSV:
+
+registration,email,name,class_group
+
+Delimitador vírgula (,) ou ponto-e-vírgula (;). Matrícula e email são obrigatórios.
+
+ARQUIVO CSV
+nul_utf8.csv
+0.1 KB
+Cancelar
+Enviar e Importar
+Erro
+Erro HTTP 500
+--- PostgreSQL students >= 202690000 ---
+[('202690001', 'bom.aluno@aluno.dev', 'Aluno BOM', 'TURMA-EXP'), ('202690002', 'pv.aluno@aluno.dev', 'Aluno Ponto Virgula', 'TURMA-EXP')]
+--- Chrome DevTools Console ---
+[error] Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","grades_by_unit":{"unit-01":0.5},"total_points":0.5},{"registration":"202601002","email":"beatriz.mendes@aluno.dev","name":"Beatriz Mendes","c'
+POST http://127.0.0.1:8000/api/students/import-csv -> 500 | body='Internal Server Error'
+
+=== Observação (09h36) ===
+UTF-8 BOM e delimitador ';' funcionaram (200 OK). Binário e CSV ANSI/Latin-1 (Excel PT-BR) falharam com HTTP 400 expondo exceção crua em inglês ('utf-8' codec can't decode...). E CSV UTF-8 com byte NUL (0x00) estourou HTTP 500 Internal Server Error!

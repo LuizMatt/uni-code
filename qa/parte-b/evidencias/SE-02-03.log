@@ -1,0 +1,83 @@
+=== SE-02-03 (SE-02) | 10/12/2026 09:33:11 BRT | Status: Observado ===
+Experimento: Exclusao de aluno 202601004 via ConfirmDeleteModal na UI
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos -> Excluir 202601004 -> Confirmar modal
+
+Ação: Clicar em 'Excluir' na linha de 202601004 (Camila Rocha) e confirmar no ConfirmDeleteModal.
+Botões do modal: ['Fechar', 'Cancelar', 'Excluir Aluno']
+Elementos .fixed após clique (modal/toast): 2
+--- Texto Visível após confirmação ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Alunos e Notas
+
+Notas por unidade e pontuação total acumulada.
+
+Todas as Turmas
+Turma TURMA-A
+Turma TURMA-B
+Importar CSV
+Novo Aluno
+MATRÍCULA	NOME / EMAIL	TURMA	UNIT-01	TOTAL	AÇÕES
+202601001	
+Lucas Silva
+lucas.silva@aluno.dev
+	TURMA-A	0.5	0.5	
+Editar
+Excluir
+Histórico
+
+202601002	
+Beatriz Mendes
+beatriz.mendes@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601003	
+Rodrigo Souza
+rodrigo.souza@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601004	
+Camila Rocha
+camila.rocha@aluno.dev
+	TURMA-B	-	0.0	
+Editar
+Excluir
+Histórico
+Excluir Aluno 202601004
+Fechar
+
+Tem certeza que deseja excluir o aluno "Camila Rocha" (camila.rocha@aluno.dev)?
+
+Atenção: Esta ação é irreversível. Todas as notas, submissões e tentativas associadas serão permanentemente removidas do banco de dados.
+Cancelar
+Excluir Aluno
+Erro
+Erro HTTP 500
+
+--- Auditoria PostgreSQL ---
+students(202601004): [('202601004', 'Camila Rocha', 'TURMA-B')]
+
+--- Chrome DevTools Console ---
+[error] Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+DELETE http://127.0.0.1:8000/api/students/202601004 -> 500 | body='Internal Server Error'
+
+=== Observação (09h33) ===
+Tentativa de exclusão de 202601004 pela UI esbarrou no HTTP 500 (DEF-002); registrada reação exata do ConfirmDeleteModal, toast de erro, Console e integridade no PostgreSQL.

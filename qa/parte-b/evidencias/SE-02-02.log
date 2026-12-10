@@ -1,0 +1,91 @@
+=== SE-02-02 (SE-02) | 10/12/2026 09:32:23 BRT | Status: Observado ===
+Experimento: Navegacao direta em rotas invalidas da SPA
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /rota-fantasma, /unidades/unit-inexistente, /alunos/999999999
+
+### Rota testada: /rota-fantasma
+URL final: http://127.0.0.1:8000/
+Texto visível:
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Visão Geral
+
+Status e métricas do sistema de submissões UniCode.
+
+Total de Alunos
+4
+Submissões Hoje
+6
+Questões Ativas
+5
+Taxa de Aprovação
+50%
+Unidades Cadastradas
+CÓDIGO	TÍTULO	QUESTÕES ATIVAS	ALUNOS QUE INICIARAM	MÉDIA DE PONTOS	AÇÕES
+unit-01	Unidade 1 - Introdução ao Python	5	3	0.17	
+Detalhes
+Exportar CSV
+--- Chrome DevTools Console ---
+(nenhuma mensagem de console)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/overview -> 200 | body='{"stats":{"total_students":4,"total_units":1,"active_questions":5,"submissions_today":6,"approved_assignments":1,"decided_assignments":2,"approval_rate":50.0},"units":[{"code":"unit-01","title":"Unidade 1 - Introdução ao Python","active_questions":5,"students_'
+
+### Rota testada: /unidades/unit-inexistente
+URL final: http://127.0.0.1:8000/unidades/unit-inexistente
+Texto visível:
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Não foi possível carregar os dados da unidade.
+Erro
+Unidade 'unit-inexistente' não encontrada.
+--- Chrome DevTools Console ---
+[error] Failed to load resource: the server responded with a status of 404 (Not Found)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/units/unit-inexistente -> 404 | body='{"detail":"Unidade \'unit-inexistente\' não encontrada."}'
+
+### Rota testada: /alunos/999999999
+URL final: http://127.0.0.1:8000/alunos/999999999
+Texto visível:
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Não foi possível carregar o histórico do aluno.
+Erro
+Aluno '999999999' não encontrado.
+--- Chrome DevTools Console ---
+[error] Failed to load resource: the server responded with a status of 404 (Not Found)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/students/999999999 -> 404 | body='{"detail":"Aluno \'999999999\' não encontrado."}'
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+
+=== Observação (09h32) ===
+Rotas /alunos/999999999 e /unidades/unit-inexistente exibiram erro em PT-BR (API 404) sem crash React (porém sem link de voltar no corpo e com toast cobrindo o botão Sair); /rota-fantasma redirecionou silenciosamente para /.

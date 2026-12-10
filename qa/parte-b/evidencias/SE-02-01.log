@@ -1,0 +1,104 @@
+=== SE-02-01 (SE-02) | 10/12/2026 09:31:32 BRT | Status: Observado ===
+Experimento: Login, Overview e UnitDetail com reconciliacao PostgreSQL
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /login -> / -> /unidades/unit-01 + SQL reconciliation
+
+Overview URL: http://127.0.0.1:8000/
+Storage após login: {"localStorage": {}, "sessionStorage": {"unicode_admin_token": "YWRtaW5AdW5pY29kZS5sb2NhbDpjaGFuZ2UtbWUtaW4tcHJvZA=="}, "cookies": ""}
+
+--- Texto Visível: Overview (/) ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Visão Geral
+
+Status e métricas do sistema de submissões UniCode.
+
+Total de Alunos
+4
+Submissões Hoje
+6
+Questões Ativas
+5
+Taxa de Aprovação
+50%
+Unidades Cadastradas
+CÓDIGO	TÍTULO	QUESTÕES ATIVAS	ALUNOS QUE INICIARAM	MÉDIA DE PONTOS	AÇÕES
+unit-01	Unidade 1 - Introdução ao Python	5	3	0.17	
+Detalhes
+Exportar CSV
+Sucesso
+Bem-vindo ao Painel do Professor!
+
+UnitDetail URL: http://127.0.0.1:8000/unidades/unit-01
+--- Texto Visível: UnitDetail (/unidades/unit-01) ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+← Voltar para Visão Geral
+unit-01
+Unidade 1 - Introdução ao Python
+
+Estatísticas de sorteio, taxa de acerto e tentativas por questão.
+
+Exportar Notas da Unidade (.CSV)
+QUESTÃO	STATUS	SORTEADA	APROVADOS	ESGOTADOS	PENDENTES	MÉDIA TENTATIVAS	TAXA DE ACERTO
+
+Cálculo de Fatorial
+fatorial
+	Ativa	1	0	0	1	2.00	
+0.0%
+
+
+Inverter String
+inverter-string
+	Ativa	1	0	0	1	0.00	
+0.0%
+
+
+Maior de Três Números
+maior-de-tres
+	Ativa	2	1	1	0	2.00	
+50.0%
+
+
+Par ou Ímpar
+par-ou-impar
+	Ativa	1	0	0	1	0.00	
+0.0%
+
+
+Soma de Dois Números
+soma-dois-numeros
+	Ativa	1	0	0	1	0.00	
+0.0%
+
+--- Auditoria PostgreSQL ---
+students(total, turmas): [(4, 2)]
+assignments(state, count, sum_pts): [('exhausted', 1, Decimal('0.0')), ('passed', 1, Decimal('0.5')), ('pending', 4, Decimal('0.0'))]
+attempts(status, count): [('failed', 5), ('passed', 1)]
+por_aluno: [('202601001', 'Lucas Silva', 'TURMA-A', 2, 1, Decimal('0.5')), ('202601002', 'Beatriz Mendes', 'TURMA-A', 2, 0, Decimal('0.0')), ('202601003', 'Rodrigo Souza', 'TURMA-A', 2, 0, Decimal('0.0')), ('202601004', 'Camila Rocha', 'TURMA-B', 0, 0, Decimal('0'))]
+
+--- Chrome DevTools Console ---
+[verbose] [DOM] Input elements should have autocomplete attributes (suggested: "current-password"): (More info: https://goo.gl/9p2vKq) %o
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/overview -> 200 | body='{"stats":{"total_students":4,"total_units":1,"active_questions":5,"submissions_today":6,"approved_assignments":1,"decided_assignments":2,"approval_rate":50.0},"units":[{"code":"unit-01","title":"Unidade 1 - Introdução ao Python","active_questions":5,"students_'
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/units/unit-01 -> 200 | body='{"code":"unit-01","title":"Unidade 1 - Introdução ao Python","questions":[{"slug":"fatorial","title":"Cálculo de Fatorial","active":true,"assigned_count":1,"passed_count":0,"exhausted_count":0,"pending_count":1,"pass_rate":0.0,"avg_attempts":2.0},{"slug":"inve'
+
+=== Observação (09h31) ===
+Login do professor em /login concluído; Overview (/) e UnitDetail (/unidades/unit-01) reconciliados com PostgreSQL e storage inspecionado.

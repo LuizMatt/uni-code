@@ -1,0 +1,35 @@
+=== SE-02-11 (SE-02) | 10/12/2026 09:43:04 BRT | Status: Achado ===
+Experimento: Auditoria HTTP/bytes de export.csv (CWE-1236) e exposicao de /api/docs sem autenticacao
+Commit: 4d99ccd
+==============================================================================
+$ urllib -> GET /api/export.csv (bytes brutos) + GET /api/docs & /api/openapi.json sem Authorization
+
+### 1. GET /api/export.csv?unit=unit-01 (autenticado)
+HTTP 200 | Content-Type: text/csv; charset=utf-8 | Content-Disposition: attachment; filename="notas-unit-01.csv"
+Tem BOM UTF-8 (\xef\xbb\xbf): False
+Linha 202690003 literal: ["202690003,formula@aluno.dev,=CMD|' /C calc'!A0,TURMA-EXP,unit-01,0.0"]
+Bytes literais linha 202690003: b"202690003,formula@aluno.dev,=CMD|' /C calc'!A0,TURMA-EXP,unit-01,0.0"
+
+### 2. GET /api/export.csv?unit='unit-inexistente'
+HTTP 404 | Content-Disposition: None | body=b'{"detail":"Unidade \'unit-inexistente\' n\xc3\xa3o encontrada."}'
+
+### 2. GET /api/export.csv?unit='unit-01"; filename="evil.exe'
+HTTP 404 | Content-Disposition: None | body=b'{"detail":"Unidade \'unit-01\\"; filename=\\"evil.exe\' n\xc3\xa3o encontrada."}'
+
+### 3. GET /api/students (SEM Authorization)
+HTTP 401 | Content-Type: application/json | WWW-Authenticate: None | bytes=36 | preview=b'{"detail":"Credenciais inv\xc3\xa1lidas."}'
+
+### 3. GET /api/overview (SEM Authorization)
+HTTP 401 | Content-Type: application/json | WWW-Authenticate: None | bytes=36 | preview=b'{"detail":"Credenciais inv\xc3\xa1lidas."}'
+
+### 3. GET /api/docs (SEM Authorization)
+HTTP 200 | Content-Type: text/html; charset=utf-8 | WWW-Authenticate: None | bytes=1032 | preview=b'\n    <!DOCTYPE html>\n    <html>\n    <head>\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n    <link type="text/c'
+
+### 3. GET /api/openapi.json (SEM Authorization)
+HTTP 200 | Content-Type: application/json | WWW-Authenticate: None | bytes=7772 | preview=b'{"openapi":"3.1.0","info":{"title":"UniCode - Painel do Professor","version":"0.1.0"},"paths":{"/api/auth/me":{"get":{"summary":"Auth Me","o'
+
+### 4. GET /api/auth/me (credencial inválida)
+HTTP 401 | WWW-Authenticate: None | body=b'{"detail":"Credenciais inv\xc3\xa1lidas."}'
+
+=== Observação (09h43) ===
+Confirmado em bytes brutos: GET /api/export.csv?unit=unit-01 devolve b"202690003,formula@aluno.dev,=CMD|' /C calc'!A0,TURMA-EXP,unit-01,0.0" sem escape de fórmula (CWE-1236) e sem BOM UTF-8; além disso, /api/docs (HTTP 200) e /api/openapi.json (HTTP 200) estão expostos publicamente sem autenticação!

@@ -1,0 +1,125 @@
+=== SE-02-07 (SE-02) | 10/12/2026 09:37:35 BRT | Status: Achado ===
+Experimento: Desvio dinamico: CSV seguindo cabecalho exibido no ImportCsvModal (registration,email,name,class_group)
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos -> Importar CSV (modal_documented_header.csv)
+
+Ação (Desvio Dinâmico): Criar CSV seguindo LITERALMENTE o cabeçalho exibido pelo ImportCsvModal ('registration,email,name,class_group') e enviar pela UI.
+Conteúdo do CSV:
+registration,email,name,class_group
+202690020,docheader@aluno.dev,Aluno Cabecalho Modal,TURMA-EXP
+
+--- Texto visível após envio ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Alunos e Notas
+
+Notas por unidade e pontuação total acumulada.
+
+Todas as Turmas
+Turma <b>TURMA</b>
+Turma TURMA-A
+Turma TURMA-B
+Turma TURMA-EXP
+Importar CSV
+Novo Aluno
+MATRÍCULA	NOME / EMAIL	TURMA	UNIT-01	TOTAL	AÇÕES
+202601001	
+Lucas Silva
+lucas.silva@aluno.dev
+	TURMA-A	0.5	0.5	
+Editar
+Excluir
+Histórico
+
+202601002	
+Beatriz Mendes
+beatriz.mendes@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601003	
+Rodrigo Souza
+rodrigo.souza@aluno.dev
+	TURMA-A	0.0	0.0	
+Editar
+Excluir
+Histórico
+
+202601004	
+Camila Rocha
+camila.rocha@aluno.dev
+	TURMA-B	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690001	
+Aluno BOM
+bom.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690002	
+Aluno Ponto Virgula
+pv.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690003	
+=CMD|' /C calc'!A0
+formula@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690004	
+<img src=x onerror=alert(1)>
+xss@aluno.dev
+	<b>TURMA</b>	-	0.0	
+Editar
+Excluir
+Histórico
+Importar Alunos via CSV
+Fechar
+
+Formato esperado do cabeçalho CSV:
+
+registration,email,name,class_group
+
+Delimitador vírgula (,) ou ponto-e-vírgula (;). Matrícula e email são obrigatórios.
+
+ARQUIVO CSV
+modal_documented_header.csv
+0.1 KB
+Cancelar
+Enviar e Importar
+Erro
+coluna obrigatória ausente (esperadas: 'email' e 'matricula')
+
+--- Auditoria PostgreSQL ---
+students(202690020): []
+
+--- Chrome DevTools Console ---
+[error] Failed to load resource: the server responded with a status of 400 (Bad Request)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+POST http://127.0.0.1:8000/api/students/import-csv -> 400 | body='{"detail":"coluna obrigatória ausente (esperadas: \'email\' e \'matricula\')"}'
+
+=== Observação (09h37) ===
+DEFEITO CONFIRMADO: O modal instrui o professor a usar o cabeçalho 'registration,email,name,class_group', mas o backend (_normalize_header_name) rejeita esse exato arquivo com HTTP 400 ('coluna obrigatória ausente (esperadas: email e matricula)').

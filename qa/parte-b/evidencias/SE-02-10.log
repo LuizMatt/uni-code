@@ -1,0 +1,58 @@
+=== SE-02-10 (SE-02) | 10/12/2026 09:42:20 BRT | Status: Achado ===
+Experimento: Busca especial, filtro combinado e Exportacao CSV com CSV Formula Injection
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos (busca caracteres especiais + TURMA-EXP) -> /unidades/unit-01 -> Exportar Notas (.CSV)
+
+### Parte 1: Busca com caracteres especiais e filtro combinado em /alunos
+busca="'"      -> linhas=1 | 1ª linha: 202690003	 | =CMD|' /C calc'!A0 | formula@aluno.dev | 	TURMA-EXP	-	0.0	 | Editar | Excluir | Histórico
+busca='"'      -> linhas=1 | 1ª linha: Nenhum aluno encontrado para os filtros selecionados.
+busca='<'      -> linhas=1 | 1ª linha: 202690004	 | <img src=x onerror=alert(1)> | xss@aluno.dev | 	<b>TURMA</b>	-	0.0	 | Editar | Excluir | Históric
+busca='='      -> linhas=2 | 1ª linha: 202690003	 | =CMD|' /C calc'!A0 | formula@aluno.dev | 	TURMA-EXP	-	0.0	 | Editar | Excluir | Histórico
+busca='%'      -> linhas=1 | 1ª linha: Nenhum aluno encontrado para os filtros selecionados.
+busca='\\'     -> linhas=1 | 1ª linha: Nenhum aluno encontrado para os filtros selecionados.
+busca='=CMD'   -> linhas=1 | 1ª linha: 202690003	 | =CMD|' /C calc'!A0 | formula@aluno.dev | 	TURMA-EXP	-	0.0	 | Editar | Excluir | Histórico
+busca='<img'   -> linhas=1 | 1ª linha: 202690004	 | <img src=x onerror=alert(1)> | xss@aluno.dev | 	<b>TURMA</b>	-	0.0	 | Editar | Excluir | Históric
+Filtro combinado (TURMA-EXP + '=CMD'): linhas=1
+Conteúdo tbody:
+202690003	
+=CMD|' /C calc'!A0
+formula@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+### Parte 2: Download CSV pelo botão 'Exportar Notas da Unidade (.CSV)' em /unidades/unit-01
+Suggested filename: notas-unit-01.csv
+Tamanho em bytes: 1024
+Formula '=CMD|' /C calc'!A0' SEM escape/prefixo (CSV Formula Injection): True
+
+--- Bytes literais (repr) ---
+b"matricula,email,nome,turma,unidade,pontos\n2026/01,slash@aluno.dev,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA,TURMA-EXP,unit-01,0.0\n202601001,lucas.silva@aluno.dev,Lucas Silva,TURMA-A,unit-01,0.5\n202601002,beatriz.mendes@aluno.dev,Beatriz Mendes,TURMA-A,unit-01,0.0\n202601003,rodrigo.souza@aluno.dev,Rodrigo Souza,TURMA-A,unit-01,0.0\n202601004,camila.rocha@aluno.dev,Camila Rocha,TURMA-B,unit-01,0.0\n202690001,bom.aluno@aluno.dev,Aluno BOM,TURMA-EXP,unit-01,0.0\n202690002,pv.aluno@aluno.dev,Aluno Ponto Virgula,TURMA-EXP,unit-01,0.0\n202690003,formula@aluno.dev,=CMD|' /C calc'!A0,TURMA-EXP,unit-01,0.0\n202690004,xss@aluno.dev,<img src=x onerror=alert(1)>,<b>TURMA</b>,unit-01,0.0\n202690030,duplo@aluno.dev,Aluno Duplo Clique,TURMA-EXP,unit-01,0.0\n"
+
+--- Conteúdo CSV decodificado ---
+matricula,email,nome,turma,unidade,pontos
+2026/01,slash@aluno.dev,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA,TURMA-EXP,unit-01,0.0
+202601001,lucas.silva@aluno.dev,Lucas Silva,TURMA-A,unit-01,0.5
+202601002,beatriz.mendes@aluno.dev,Beatriz Mendes,TURMA-A,unit-01,0.0
+202601003,rodrigo.souza@aluno.dev,Rodrigo Souza,TURMA-A,unit-01,0.0
+202601004,camila.rocha@aluno.dev,Camila Rocha,TURMA-B,unit-01,0.0
+202690001,bom.aluno@aluno.dev,Aluno BOM,TURMA-EXP,unit-01,0.0
+202690002,pv.aluno@aluno.dev,Aluno Ponto Virgula,TURMA-EXP,unit-01,0.0
+202690003,formula@aluno.dev,=CMD|' /C calc'!A0,TURMA-EXP,unit-01,0.0
+202690004,xss@aluno.dev,<img src=x onerror=alert(1)>,<b>TURMA</b>,unit-01,0.0
+202690030,duplo@aluno.dev,Aluno Duplo Clique,TURMA-EXP,unit-01,0.0
+
+
+--- Chrome DevTools Console ---
+(nenhuma mensagem de console)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/export.csv?unit=unit-01 -> 200 | body='matricula,email,nome,turma,unidade,pontos\n2026/01,slash@aluno.dev,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+
+=== Observação (09h42) ===
+Busca com caracteres especiais e filtro combinado funcionaram sem erro JS. Porém o CSV baixado (notas-unit-01.csv, 1024 bytes) exportou '=CMD|' /C calc'!A0' LITERALMENTE sem escape/prefixo (CSV Formula Injection / CWE-1236)!

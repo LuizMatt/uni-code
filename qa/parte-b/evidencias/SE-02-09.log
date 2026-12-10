@@ -1,0 +1,94 @@
+=== SE-02-09 (SE-02) | 10/12/2026 09:41:09 BRT | Status: Observado ===
+Experimento: Renderizacao XSS em /alunos/202690004 e inspecao do CodeModal em /alunos/202601001
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos/202690004 (XSS DOM check) -> /alunos/202601001 -> abrir CodeModal
+
+### Parte 1: Página de detalhe do aluno XSS (/alunos/202690004)
+URL final: http://127.0.0.1:8000/alunos/202690004
+img[src='x'] injetados: 0 | tags <b>: []
+--- Texto visível (/alunos/202690004) ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+← Voltar para lista de alunos
+<img src=x onerror=alert(1)>
+202690004
+xss@aluno.dev
+• Turma <b>TURMA</b>
+Nota Total
+0.0
+Sorteios e Tentativas de Submissão
+Nenhum sorteio registrado para este aluno até o momento.
+--- Chrome DevTools Console ---
+(nenhuma mensagem de console)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/students/202690004 -> 200 | body='{"student":{"registration":"202690004","email":"xss@aluno.dev","name":"<img src=x onerror=alert(1)>","class_group":"<b>TURMA</b>","created_at":"2026-12-10T12:36:22.430802Z"},"grades_by_unit":{},"total_points":0,"assignments":[]}'
+
+### Parte 2: Página de detalhe /alunos/202601001 (Lucas Silva) + CodeModal
+Botões disponíveis: ['Sair', 'Inspecionar Código']
+CodeModal aberto: True
+--- Texto visível (/alunos/202601001 + CodeModal) ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+← Voltar para lista de alunos
+Lucas Silva
+202601001
+lucas.silva@aluno.dev
+• Turma TURMA-A
+Nota Total
+0.5
+unit-01:
+0.5 pts
+Sorteios e Tentativas de Submissão
+unit-01
+Maior de Três Números
+(maior-de-tres)
+Aprovada
+0.5 pts
+TENTATIVAS (1/3)
+Tentativa #1
+Aprovada
+3/3 testes passaram
+Inspecionar Código
+unit-01
+Soma de Dois Números
+(soma-dois-numeros)
+Pendente
+0.0 pts
+TENTATIVAS (0/3)
+Nenhuma tentativa submetida nesta questão.
+Tentativa #1
+Aprovada
+3/3 testes passaram
+Fechar
+CÓDIGO SUBMETIDO (`SOLUCAO.PY`):
+# seed passed
+SAÍDA DOS TESTES:
+All tests passed.
+--- Chrome DevTools Console ---
+(nenhuma mensagem de console)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+GET http://127.0.0.1:8000/api/auth/me -> 200 | body='{"email":"admin@unicode.local"}'
+GET http://127.0.0.1:8000/api/students/202601001 -> 200 | body='{"student":{"registration":"202601001","email":"lucas.silva@aluno.dev","name":"Lucas Silva","class_group":"TURMA-A","created_at":"2026-12-10T12:25:30.648730Z"},"grades_by_unit":{"unit-01":0.5},"total_points":0.5,"assignments":[{"id":1,"unit_code":"unit-01","qu'
+
+=== Observação (09h41) ===
+Em /alunos/202690004 o React escapou '<img src=x onerror=alert(1)>' e '<b>TURMA</b>' sem execução JS (0 dialogs, 0 pageerrors, 0 tags injetadas). Em /alunos/202601001 o CodeModal abriu=True exibindo código e saída da tentativa.

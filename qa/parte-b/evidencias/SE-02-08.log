@@ -1,0 +1,102 @@
+=== SE-02-08 (SE-02) | 10/12/2026 09:39:49 BRT | Status: Achado ===
+Experimento: StudentModal: espacos, matricula com barra 2026/01, nome 320 chars e duplo clique
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos -> Novo Aluno (espacos, 2026/01 + 320 chars, duplo clique) + Editar/Historico 2026/01
+
+### Caso A: Matrícula/Nome/Turma somente com espaços ('   ')
+Inputs do modal: [{'type': 'text', 'placeholder': 'ex: 202401001', 'required': True, 'maxLength': -1, 'pattern': ''}, {'type': 'text', 'placeholder': 'ex: Maria da Silva', 'required': False, 'maxLength': -1, 'pattern': ''}, {'type': 'email', 'placeholder': 'ex: maria@faculdade.edu.br', 'required': True, 'maxLength': -1, 'pattern': ''}, {'type': 'text', 'placeholder': 'ex: T01', 'required': False, 'maxLength': -1, 'pattern': ''}]
+Network: []
+Console: []
+Toast/Modal visível (trecho): aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690002	
+Aluno Ponto Virgula
+pv.aluno@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690003	
+=CMD|' /C calc'!A0
+formula@aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690004	
+<img src=x onerror=alert(1)>
+xss@aluno.dev
+	<b>TURMA</b>	-	0.0	
+Editar
+Excluir
+Histórico
+Novo Aluno
+Fechar
+MATRÍCULA *
+NOME COMPLETO
+EMAIL *
+TURMA
+Cancelar
+Criar Aluno
+Erro
+A matrícula é obrigatória.
+
+
+### Caso B: Matrícula com barra '2026/01' + Nome de 320 caracteres
+POST criação Network: ['POST http://127.0.0.1:8000/api/students -> 201 | body=\'{"registration":"2026/01","email":"slash@aluno.dev","name":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\'', 'GET http://127.0.0.1:8000/api/students -> 200 | body=\'{"students":[{"registration":"2026/01","email":"slash@aluno.dev","name":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\'']
+PostgreSQL (reg, email, len(name), turma): [('2026/01', 'slash@aluno.dev', 320, 'TURMA-EXP')]
+PUT editar '2026/01' -> Network: ['PUT http://127.0.0.1:8000/api/students/2026%2F01 -> 405 | body=\'{"detail":"Method Not Allowed"}\''] | UI trecho: aluno.dev
+	TURMA-EXP	-	0.0	
+Editar
+Excluir
+Histórico
+
+202690004	
+<img src=x onerror=alert(1)>
+xss@aluno.dev
+	<b>TURMA</b>	-	0.0	
+Editar
+Excluir
+Histórico
+Editar Aluno
+Fechar
+MATRÍCULA *
+
+A matrícula é a chave de identificação do aluno e não pode ser alterada.
+
+NOME COMPLETO
+EMAIL *
+TURMA
+Cancelar
+Salvar Aluno
+Erro
+A matrícula é obrigatória.
+Sucesso
+Aluno criado com sucesso!
+Erro
+Method Not Allowed
+Clique em 'Histórico' de '2026/01' -> URL final: http://127.0.0.1:8000/ | Network: ['GET http://127.0.0.1:8000/api/overview -> 200 | body=\'{"stats":{"total_students":9,"total_units":1,"active_questions":5,"submissions_today":6,"approved_assignments":1,"decided_assignments":2,"approval_rate":50.0},"units":[{"code":"unit-01","title":"Unidade 1 - Introdução ao Python","active_questions":5,"students_\'']
+
+
+### Caso C: Duplo clique rápido em Salvar (202690030)
+POST /api/students disparados: 1
+PostgreSQL: [('202690030', 'duplo@aluno.dev', 'Aluno Duplo Clique')]
+--- Chrome DevTools Console ---
+(nenhuma mensagem de console)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+POST http://127.0.0.1:8000/api/students -> 201 | body='{"registration":"202690030","email":"duplo@aluno.dev","name":"Aluno Duplo Clique","class_group":"TURMA-EXP"}'
+GET http://127.0.0.1:8000/api/students -> 200 | body='{"students":[{"registration":"2026/01","email":"slash@aluno.dev","name":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+
+=== Observação (09h39) ===
+StudentModal/create_student testado: espaços rejeitados no frontend (0 chamadas HTTP); matrícula '2026/01' + nome de 320 chars ACEITOS (HTTP 201), estourando o layout horizontal da tabela /alunos e criando registro zumbi cuja edição falha (PUT /api/students/2026%2F01 -> 405 Method Not Allowed) e cujo Histórico quebra a rota (/alunos/2026/01 -> /); duplo clique bloqueado (apenas 1 POST).

@@ -1,0 +1,60 @@
+=== SE-02-04 (SE-02) | 10/12/2026 09:34:15 BRT | Status: Achado ===
+Experimento: Exclusao de turma inteira TURMA-B via botao Apagar Turma
+Commit: 4d99ccd
+==============================================================================
+$ Chrome Playwright -> /alunos -> filtro TURMA-B -> Apagar Turma TURMA-B -> Confirmar
+
+Ação: Filtrar por 'Turma TURMA-B', clicar em 'Apagar Turma TURMA-B' e confirmar no ConfirmDeleteModal.
+Botões do modal: ['Fechar', 'Cancelar', 'Apagar Turma']
+Inputs de confirmação no modal: 0
+--- Texto Visível após confirmação ---
+>
+UniCode
+Professor
+Visão Geral
+Alunos
+admin@unicode.local
+Sair
+Alunos e Notas
+
+Notas por unidade e pontuação total acumulada.
+
+Todas as Turmas
+Turma TURMA-A
+Turma TURMA-B
+Apagar Turma TURMA-B
+Importar CSV
+Novo Aluno
+MATRÍCULA	NOME / EMAIL	TURMA	UNIT-01	TOTAL	AÇÕES
+202601004	
+Camila Rocha
+camila.rocha@aluno.dev
+	TURMA-B	-	0.0	
+Editar
+Excluir
+Histórico
+Apagar Turma TURMA-B
+Fechar
+
+Tem certeza que deseja apagar a turma "TURMA-B" e todos os alunos cadastrados nela?
+
+Atenção: Esta ação é irreversível. Todas as notas, submissões e tentativas associadas serão permanentemente removidas do banco de dados.
+Cancelar
+Apagar Turma
+Erro
+Erro HTTP 500
+
+--- Auditoria PostgreSQL ---
+students(TURMA-B): [('202601004', 'Camila Rocha', 'TURMA-B')]
+
+--- Chrome DevTools Console ---
+[error] Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+--- Chrome PageErrors ---
+(nenhum pageerror)
+--- Chrome Dialogs (alert/confirm/prompt) ---
+(nenhum dialog)
+--- Chrome Network (/api/* e HTTP >= 400) ---
+DELETE http://127.0.0.1:8000/api/students/classes/TURMA-B -> 500 | body='Internal Server Error'
+
+=== Observação (09h34) ===
+Exclusão de turma inteira via UI ('Apagar Turma TURMA-B' -> DELETE /api/classes/TURMA-B) também estoura HTTP 500 (Internal Server Error) com toast genérico 'Erro HTTP 500', mantendo o modal aberto e sem remover Camila Rocha (TURMA-B) no PostgreSQL.
