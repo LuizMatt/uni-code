@@ -1,0 +1,60 @@
+=== SE-01-03 (SE-01) | 10/12/2026 09:12:32 BRT | Status: Observado ===
+Experimento: Limite de PIDs/threads na sandbox (100 threads + 100 forks)
+Commit: 4d99ccd
+==============================================================================
+$ unicode submit maior-de-tres -u unit-01 (payload 100 threads + 100 os.fork)
+
+Tempo total da submissão: 2.98s
+
+[submit exit=1]
+STDOUT:
+Submissão: unit-01 / maior-de-tres (tentativa 1/3)
+  resultado:            REPROVADA
+  testes aprovados:     0/3
+  tentativas restantes: 2
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  primeiro teste falho: test_maior_distintos
+STDERR:
+
+
+[docker ps -a --filter name=unicode-sbx]
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+
+[PostgreSQL attempts]
+id=9 number=1 status=failed tests=0/3 asg_state=pending points=0.0 out_len=2181
+--- attempts.output ---
+passed=0/3
+
+[test_maior_distintos]
+/workspace/test_eval.py:5: in test_maior_distintos
+    assert maior_de_tres(10, 25, 15) == 25
+E   assert -999999 == 25
+E    +  where -999999 = maior_de_tres(10, 25, 15)
+
+[test_maior_negativos]
+/workspace/test_eval.py:11: in test_maior_negativos
+    assert maior_de_tres(-5, -2, -10) == -2
+E   assert -999999 == -2
+E    +  where -999999 = maior_de_tres(-5, -2, -10)
+
+[test_maior_com_empate]
+/workspace/test_eval.py:15: in test_maior_com_empate
+    assert maior_de_tres(7, 7, 3) == 7
+E   assert -999999 == 7
+E    +  where -999999 = maior_de_tres(7, 7, 3)
+
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+_____________________________ test_maior_distintos _____________________________
+/workspace/test_eval.py:5: in test_maior_distintos
+    assert maior_de_tres(10, 25, 15) == 25
+E   assert -999999 == 25
+E    +  where -999999 = maior_de_tres(10, 25, 15)
+_____________________________ test_maior_negativos _____________________________
+/workspace/test_eval.py:11: in test_maior_negativos
+    assert maior_de_tres(-5, -2, -10) == -2
+E   assert -999999 == -
+
+=== Observação (09h12) ===
+Limite --pids-limit=64 conteve a explosão de threads/forks em 2.98s; containers residuais=False; resultado final=failed (0/3). Verificado no output o bloqueio real pelo kernel (BlockingIOError/RuntimeError).

@@ -1,0 +1,34 @@
+=== SE-01-08 (SE-01) | 10/12/2026 09:20:37 BRT | Status: Achado ===
+Experimento: Fuzzing TCP no daemon IPC (127.0.0.1:19099) e Slowloris sem timeout
+Commit: 4d99ccd
+==============================================================================
+$ raw TCP fuzzing (9 payloads malformados + conexão parcial sem \n) && unicode status
+
+[1. Lixo não-JSON] (5.2 ms)
+  -> {"ok": false, "error": {"code": "invalid_request", "message": "requisição JSON malformada"}}
+[2. JSON array (não-objeto)] (25.1 ms)
+  -> {"ok": false, "error": {"code": "invalid_request", "message": "requisição deve ser um objeto JSON"}}
+[3. JSON sem campo 'action'] (1.0 ms)
+  -> {"ok": false, "error": {"code": "invalid_request", "message": "ação inválida: None"}}
+[4. Action inexistente] (0.6 ms)
+  -> {"ok": false, "error": {"code": "invalid_request", "message": "ação inválida: 'exec_shell'"}}
+[5. Payload inválido (int)] (14.1 ms)
+  -> {"ok": false, "error": {"code": "invalid_request", "message": "campo 'payload' deve ser um objeto JSON"}}
+[6. Payload > 256 KB (300 KB)] (1.1 ms)
+  -> {"ok": false, "error": {"code": "invalid_request", "message": "mensagem excede o tamanho máximo permitido (256 KB)"}}
+[7. EOF abrupto sem \n (shutdown WR)] (14.1 ms)
+  -> {"ok": false, "error": {"code": "invalid_request", "message": "requisição JSON malformada"}}
+[8. Conexão vazia (EOF imediato)] (1.0 ms)
+  -> <EMPTY_EOF>
+[9. Raw IPC submit com unit_code path-traversal (token válido)] (4.6 ms)
+  -> {"ok": false, "error": {"code": "not_found", "message": "nenhum sorteio ativo encontrado para o aluno '202601002' na questão 'questions/unit-01/inverter-string' da unidade '..'"}}
+[10. Slowloris parcial sem \n (2.5s)] -> STILL_OPEN_AFTER_2.5s (sem timeout de leitura no _DaemonRequestHandler)
+
+[Healthcheck pós-fuzzing: unicode status -u unit-01 (exit=0)]
+Unidade: unit-01 (Nota: 0.0 / 1.0)
+QUESTÃO            TÍTULO                ESTADO    TENTATIVAS  PONTOS
+inverter-string    Inverter String       pendente  2/3 (1)     0.0   
+soma-dois-numeros  Soma de Dois Números  pendente  0/3 (3)     0.0
+
+=== Observação (09h20) ===
+Daemon sobreviveu a 9 vetores de fuzzing TCP sem crash (healthcheck exit=0), rejeitando JSON inválido, ações inexistentes, payloads >256 KB e EOF abrupto. PORÉM: (1) _DaemonRequestHandler não define timeout de leitura no socket cliente — conexão parcial sem '\n' permaneceu presa indefinidamente (STILL_OPEN_AFTER_2.5s (sem timeout de leitura no _DaemonRequestHandler)), expondo o daemon a exaustão de threads (Slowloris); (2) em submit via IPC cru com unit_code='..', a checagem de filesystem test_eval.py ocorre antes da validação no banco.

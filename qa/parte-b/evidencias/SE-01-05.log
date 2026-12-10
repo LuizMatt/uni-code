@@ -1,0 +1,41 @@
+=== SE-01-05 (SE-01) | 10/12/2026 09:17:01 BRT | Status: Achado ===
+Experimento: Desvio dinâmico: print('\x00') em stdout trava tentativa em 'running' (DoS por questão)
+Commit: 4d99ccd
+==============================================================================
+$ unicode submit par-ou-impar -u unit-01 (stdout com NUL byte) && segunda submissão normal
+
+[start unit-01 (202601001) exit=0]
+Unidade unit-01 (sorteio ativo recuperado):
+  - inverter-string: Inverter String [aprovada, tentativas restantes: 0/3] -> unit-01/inverter-string/solution.py
+  - par-ou-impar: Par ou Ímpar [pendente, tentativas restantes: 3/3] -> unit-01/par-ou-impar/solution.py
+
+Alvo: 202601001 -> unit-01/par-ou-impar (assignment_id=2)
+
+--- Submissão 1: solution.py UTF-8 válido emitindo '\x00' em stdout ---
+[submit #1 exit=1]
+STDOUT:
+
+STDERR:
+Erro: erro interno no servidor
+
+[PostgreSQL attempts após submissão #1]
+{'id': 11, 'number': 1, 'status': 'running', 'tests_total': None, 'tests_passed': None, 'started_at': datetime.datetime(2026, 12, 10, 12, 16, 57, 332602, tzinfo=datetime.timezone.utc), 'finished_at': None}
+
+--- Submissão 2: solution.py normal logo após ---
+[submit #2 exit=1]
+STDOUT:
+
+STDERR:
+Erro: já existe uma submissão em execução para a questão 'par-ou-impar'
+
+[unicode status -u unit-01]
+Unidade: unit-01 (Nota: 0.5 / 1.0)
+QUESTÃO          TÍTULO           ESTADO    TENTATIVAS  PONTOS
+inverter-string  Inverter String  aprovada  1/3 (0)     0.5   
+par-ou-impar     Par ou Ímpar     pendente  1/3 (2)     0.0
+
+[PostgreSQL attempts após submissão #2]
+{'id': 11, 'number': 1, 'status': 'running', 'tests_total': None, 'tests_passed': None, 'started_at': datetime.datetime(2026, 12, 10, 12, 16, 57, 332602, tzinfo=datetime.timezone.utc), 'finished_at': None}
+
+=== Observação (09h17) ===
+CRÍTICO (Lockout permanente / violação RN08+RNF04): solution.py UTF-8 válido imprimindo '\x00' passou por reserve_attempt (inseriu status='running') e quebrou finalize_attempt no PostgreSQL (TEXT rejeita NUL 0x00), retornando 'erro interno no servidor'. A tentativa ficou presa em status='running' (stuck=True) e bloqueou todas as submissões subsequentes (locked_out=True) até reinício do daemon!

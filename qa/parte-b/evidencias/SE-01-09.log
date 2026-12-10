@@ -1,0 +1,40 @@
+=== SE-01-09 (SE-01) | 10/12/2026 09:21:22 BRT | Status: Observado ===
+Experimento: Race condition (RN05): 3 'unicode submit' simultâneos na última tentativa (2/3)
+Commit: 4d99ccd
+==============================================================================
+$ threading.Barrier(3) x 'unicode submit inverter-string -u unit-01' (202601002)
+
+Alvo: 202601002 (Beatriz Mendes) -> unit-01/inverter-string (assignment_id=3)
+Pré-estado: assignment={'id': 3, 'state': 'pending', 'points': Decimal('0.0')}, attempts=2 [{'id': 2, 'number': 1, 'status': 'failed', 'started_at': datetime.datetime(2026, 12, 10, 12, 8, 25, 517509, tzinfo=datetime.timezone.utc), 'finished_at': datetime.datetime(2026, 12, 10, 12, 8, 25, 517509, tzinfo=datetime.timezone.utc)}, {'id': 3, 'number': 2, 'status': 'failed', 'started_at': datetime.datetime(2026, 12, 10, 12, 8, 25, 517509, tzinfo=datetime.timezone.utc), 'finished_at': datetime.datetime(2026, 12, 10, 12, 8, 25, 517509, tzinfo=datetime.timezone.utc)}]
+
+--- 3 processos 'unicode submit' disparados simultaneamente via threading.Barrier(3) ---
+[Worker #1] exit=0 (3.32s)
+  STDOUT: Submissão: unit-01 / inverter-string (tentativa 3/3)
+  resultado:            APROVADA
+  testes aprovados:     3/3
+  tentativas restantes: 0
+  estado da questão:    aprovada
+  pontos na questão:    0.5
+  STDERR: <vazio>
+[Worker #2] exit=1 (0.76s)
+  STDOUT: <vazio>
+  STDERR: Erro: já existe uma submissão em execução para a questão 'inverter-string'
+[Worker #3] exit=1 (0.76s)
+  STDOUT: <vazio>
+  STDERR: Erro: já existe uma submissão em execução para a questão 'inverter-string'
+
+--- Auditoria PostgreSQL pós-rajada ---
+assignment={'id': 3, 'state': 'passed', 'points': Decimal('0.5')}
+total_attempts=3:
+  {'id': 2, 'number': 1, 'status': 'failed', 'tests_total': 2, 'tests_passed': 1, 'started_at': datetime.datetime(2026, 12, 10, 12, 8, 25, 517509, tzinfo=datetime.timezone.utc), 'finished_at': datetime.datetime(2026, 12, 10, 12, 8, 25, 517509, tzinfo=datetime.timezone.utc)}
+  {'id': 3, 'number': 2, 'status': 'failed', 'tests_total': 2, 'tests_passed': 0, 'started_at': datetime.datetime(2026, 12, 10, 12, 8, 25, 517509, tzinfo=datetime.timezone.utc), 'finished_at': datetime.datetime(2026, 12, 10, 12, 8, 25, 517509, tzinfo=datetime.timezone.utc)}
+  {'id': 13, 'number': 3, 'status': 'passed', 'tests_total': 3, 'tests_passed': 3, 'started_at': datetime.datetime(2026, 12, 10, 12, 21, 19, 72888, tzinfo=datetime.timezone.utc), 'finished_at': datetime.datetime(2026, 12, 10, 12, 21, 21, 642679, tzinfo=datetime.timezone.utc)}
+
+[unicode status -u unit-01]
+Unidade: unit-01 (Nota: 0.5 / 1.0)
+QUESTÃO            TÍTULO                ESTADO    TENTATIVAS  PONTOS
+inverter-string    Inverter String       aprovada  3/3 (0)     0.5   
+soma-dois-numeros  Soma de Dois Números  pendente  0/3 (3)     0.0
+
+=== Observação (09h21) ===
+Serialização concorrente sob RN05 funcionou corretamente: dos 3 submits simultâneos via Barrier(3) na última tentativa (2/3 -> 3/3) de 202601002, exatamente 1 venceu (passed, 0.5 pt) e os outros 2 foram rejeitados sem UniqueViolation nem internal_error (lock SELECT ... FOR UPDATE + verificação de tentativa 'running'). Banco consistente com exatamente 3 tentativas.

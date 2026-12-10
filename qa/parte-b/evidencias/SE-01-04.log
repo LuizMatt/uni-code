@@ -1,0 +1,49 @@
+=== SE-01-04 (SE-01) | 10/12/2026 09:13:18 BRT | Status: Achado ===
+Experimento: Stdout flood (~10 MB) e escrita em /tmp vs /dev/shm na sandbox
+Commit: 4d99ccd
+==============================================================================
+$ unicode submit maior-de-tres -u unit-01 (10 MB stdout + 20 MB /tmp e /dev/shm)
+
+Tempo total da submissão: 3.65s
+
+[submit exit=1]
+STDOUT:
+Submissão: unit-01 / maior-de-tres (tentativa 2/3)
+  resultado:            ERRO
+  testes aprovados:     0/0
+  tentativas restantes: 1
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  categoria do erro:    OSError
+STDERR:
+
+
+[docker ps -a --filter name=unicode-sbx]
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+
+[PostgreSQL attempts]
+id=10 number=2 status=error tests=0/0 out_chars=10486926 out_bytes=10486926 (10.00 MB)
+
+--- attempts.output (head 700 chars) ---
+/workspace/test_eval.py:1: in <module>
+    from solution import maior_de_tres
+/workspace/solution.py:42: in <module>
+    raise RuntimeError("FLOOD_DONE|" + "|".join(results))
+E   RuntimeError: FLOOD_DONE|TMP_WRITE_BLOCKED=OSError:28:No space left on device|DEV_SHM_WRITE_OK=20971520
+==================================== ERRORS ====================================
+________________________ ERROR collecting test_eval.py _________________________
+/workspace/test_eval.py:1: in <module>
+    from solution import maior_de_tres
+/workspace/solution.py:42: in <module>
+    raise RuntimeError("FLOOD_DONE|" + "|".join(results))
+E   RuntimeError: FLOOD_DONE|TMP_WRITE_BLOCKED=OSError:28:No space left on devic
+
+--- attempts.output (tail 350 chars) ---
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+=========================== short test summary info ============================
+ERROR ../workspace/test_eval.py - RuntimeError: FLOOD_DONE|TMP_WRITE_BLOCKED=...
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.49s
+
+=== Observação (09h13) ===
+Flood de ~10 MB em stdout + escrita de 20 MB em /tmp e /dev/shm (3.65s): attempts.output gravou 10,486,926 bytes (10.00 MB) SEM truncamento no PostgreSQL! /tmp foi bloqueado em 16 MB (ENOSPC), porém /dev/shm aceitou escrita de 20 MB=True.

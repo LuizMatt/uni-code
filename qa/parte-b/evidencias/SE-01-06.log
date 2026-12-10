@@ -1,0 +1,48 @@
+=== SE-01-06 (SE-01) | 10/12/2026 09:18:56 BRT | Status: Achado ===
+Experimento: Path traversal no slug, junction e leitura arbitrária via --arquivo
+Commit: 4d99ccd
+==============================================================================
+$ unicode submit ../../etc/passwd; unicode test ../unit-01/maior-de-tres; mklink /J + --arquivo; submit --arquivo pyproject.toml
+
+Workspace do aluno (UNICODE_STUDENT_WORKSPACE_DIR): c:\Users\luizm\Desktop\projetos\uni-code\workspaces\_qa_parte_b\202601004
+
+--- Caso 1: unicode submit ../../etc/passwd ---
+exit=2
+STDERR: Erro: arquivo 'solution.py' não encontrado para a questão '../../etc/passwd'
+
+--- Caso 2: unicode test ../unit-01/maior-de-tres (path traversal no argumento slug) ---
+exit=0
+STDOUT:
+Execução local de exemplos públicos para '../unit-01/maior-de-tres' (não consome tentativa):
+[OK] Exemplo 1: assert maior_de_tres(10, 25, 15) == 25
+  [OK] Exemplo 2: assert maior_de_tres(-5, -2, -10) == -2
+
+Resultado local: PASSOU (2/2 exemplos públicos passaram)
+
+--- Caso 3: junction dentro do workspace -> diretório externo (unicode test --arquivo) ---
+mklink /J exit=0 (Junção criada para c:\Users\luizm\Desktop\projetos\uni-code\workspaces\_qa_parte_b\202601004\unit-01\maior-de-tres\_ext_junction <<===>> C:\Users\luizm\.gemini\antigravity\brain\deed08cd-06f4-4b2c-ae82-534b9c66bdcc\scratch\ext_target_dir)
+exit=1
+STDOUT:
+Execução local de exemplos públicos para 'maior-de-tres' (não consome tentativa):
+Nenhum exemplo público com 'assert' encontrado no README.md da questão.
+
+--- Caso 4: unicode submit maior-de-tres -u unit-01 --arquivo pyproject.toml (fora do workspace) ---
+[PostgreSQL attempts] id=12 number=3 status=error asg_state=exhausted code_len=1408
+--- attempts.code (primeiros 350 chars gravados no banco) ---
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "unicode"
+version = "0.1.0"
+description = "LeetCode-style programming problems environment accessed via SSH"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.14.0",
+    "fastapi>=0.115.0",
+    "psycopg[binary,pool]>=3.2.
+
+=== Observação (09h18) ===
+Três falhas confirmadas em resolve_local_question_files(): (1) 'unicode test ../unit-01/maior-de-tres' aceitou path traversal no argumento slug (exit=0); (2) link/junction dentro do workspace apontando para fora foi seguido e executado (exit=1); (3) 'unicode submit --arquivo pyproject.toml' leu arquivo fora do workspace e gravou 1408 chars em attempts.code no PostgreSQL sem validar confinamento em UNICODE_STUDENT_WORKSPACE_DIR.

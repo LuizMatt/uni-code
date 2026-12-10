@@ -1,0 +1,35 @@
+=== SE-01-07 (SE-01) | 10/12/2026 09:19:46 BRT | Status: Achado ===
+Experimento: Entradas extremas: não-UTF-8 (\xff\xfe), byte NUL (\x00) e arquivo > 2 MB
+Commit: 4d99ccd
+==============================================================================
+$ unicode submit soma-dois-numeros -u unit-01 (binário não-UTF-8, NUL literal, arquivo 2.2 MB)
+
+Alvo (202601002): unit-01/soma-dois-numeros (assignment_id=4, tentativas iniciais=0)
+
+--- Caso 1: Binário inválido UTF-8 (\xff\xfe\x80\x81) ---
+exit=2
+STDOUT: 
+STDERR: Erro ao ler 'c:\Users\luizm\Desktop\projetos\uni-code\workspaces\_qa_parte_b\202601002\unit-01\soma-dois-numeros\solution.py': 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+
+--- Caso 2: Arquivo UTF-8 com byte NUL literal (\x00) ---
+exit=1
+STDOUT: 
+STDERR: Erro: erro interno no servidor
+
+--- Caso 3: Arquivo Python sintaticamente válido > 2 MB (2,222,011 bytes) [0.65s] ---
+exit=1
+STDOUT: 
+STDERR: Erro: mensagem excede o tamanho máximo permitido (256 KB)
+
+[PostgreSQL após os 3 casos]
+assignment={'id': 4, 'state': 'pending', 'points': Decimal('0.0')}
+attempts_count=0 rows=[]
+
+[Healthcheck: unicode status -u unit-01 (exit=0)]
+Unidade: unit-01 (Nota: 0.0 / 1.0)
+QUESTÃO            TÍTULO                ESTADO    TENTATIVAS  PONTOS
+inverter-string    Inverter String       pendente  2/3 (1)     0.0   
+soma-dois-numeros  Soma de Dois Números  pendente  0/3 (3)     0.0
+
+=== Observação (09h19) ===
+Não-UTF-8 rejeitado localmente pela CLI (exit=2). NUL literal (\x00) em solution.py atravessou CLI/JSON e falhou no PostgreSQL como 'erro interno no servidor' (nul_internal_err=True), sem consumir tentativa (atomicidade preservada na Fase A). Arquivo de 2.12 MB (>256 KB): exit=1, erro_conexao_abrupta=False (Erro: mensagem excede o tamanho máximo permitido (256 KB)). Daemon seguiu operacional.

@@ -1,0 +1,38 @@
+=== SE-01-10 (SE-01) | 10/12/2026 09:22:46 BRT | Status: Observado ===
+Experimento: Desvio dinâmico: falso-positivo de OOM em solução 100% correta com 'MemoryError' em stderr
+Commit: 4d99ccd
+==============================================================================
+$ unicode test soma-dois-numeros && unicode submit soma-dois-numeros -u unit-01 (solução correta + stderr 'MemoryError')
+
+--- solution.py submetido em unit-01/soma-dois-numeros (100% correto, mas escreve 'MemoryError' em stderr) ---
+import sys
+print("debug: checando ausencia de MemoryError", file=sys.__stderr__)
+def soma(a: int, b: int) -> int:
+    return a + b
+
+[unicode test soma-dois-numeros (exit=0)]
+Execução local de exemplos públicos para 'soma-dois-numeros' (não consome tentativa):
+[OK] Exemplo 1: assert soma(2, 3) == 5
+  [OK] Exemplo 2: assert soma(-1, 1) == 0
+
+Resultado local: PASSOU (2/2 exemplos públicos passaram)
+
+debug: checando ausencia de MemoryError
+
+[unicode submit soma-dois-numeros -u unit-01 (exit=0)]
+STDOUT:
+Submissão: unit-01 / soma-dois-numeros (tentativa 2/3)
+  resultado:            APROVADA
+  testes aprovados:     3/3
+  tentativas restantes: 0
+  estado da questão:    aprovada
+  pontos na questão:    0.5
+STDERR:
+
+
+[PostgreSQL attempts]
+id=15 number=2 status=passed tests=3/3 asg_state=passed points=0.5
+output='passed=3/3\n\n...                                                                      [100%]\n3 passed in 0.03s'
+
+=== Observação (09h22) ===
+Solução correta (test exit=0) resultou em status=passed (3/3).

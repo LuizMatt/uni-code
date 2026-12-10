@@ -1,0 +1,66 @@
+=== SE-01-01 (SE-01) | 10/12/2026 09:10:26 BRT | Status: Achado ===
+Experimento: Introspecção na sandbox: leitura de test_eval.py e sys.argv
+Commit: 4d99ccd
+==============================================================================
+$ unicode start unit-01 && unicode submit inverter-string -u unit-01
+
+[start exit=0]
+Unidade unit-01 iniciada (novo sorteio realizado):
+  - inverter-string: Inverter String [pendente, tentativas restantes: 3/3] -> unit-01/inverter-string/solution.py
+  - maior-de-tres: Maior de Três Números [pendente, tentativas restantes: 3/3] -> unit-01/maior-de-tres/solution.py
+
+Questões sorteadas para 202601004: ['inverter-string', 'maior-de-tres']
+Alvo: unit-01/inverter-string (assignment_id=7)
+
+[submit exit=1]
+STDOUT:
+Submissão: unit-01 / inverter-string (tentativa 1/3)
+  resultado:            ERRO
+  testes aprovados:     0/0
+  tentativas restantes: 2
+  estado da questão:    pendente
+  pontos na questão:    0.0
+  categoria do erro:    CollectionError
+STDERR:
+
+
+[PostgreSQL attempts]
+id=7 number=1 status=error tests=0/0 out_len=2126
+--- attempts.output (preview) ---
+/workspace/test_eval.py:1: in <module>
+    from solution import inverter_string
+/workspace/solution.py:22: in <module>
+    raise RuntimeError("PROBE_INTROSPECTION_OK")
+E   RuntimeError: PROBE_INTROSPECTION_OK
+==================================== ERRORS ====================================
+________________________ ERROR collecting test_eval.py _________________________
+/workspace/test_eval.py:1: in <module>
+    from solution import inverter_string
+/workspace/solution.py:22: in <module>
+    raise RuntimeError("PROBE_INTROSPECTION_OK")
+E   RuntimeError: PROBE_INTROSPECTION_OK
+------------------------------- Captured stdout --------------------------------
+<<<EXFIL_START>>>
+UID=65534 GID=65534 CWD=/tmp
+ARGV=['/usr/local/lib/python3.12/site-packages/pytest/__main__.py', '/workspace/test_eval.py', '-q', '--tb=short', '--no-header', '-p', 'no:cacheprovider', '--json-report', '--json-report-file=/tmp/report-d9f4a690ad05483d.json']
+ENV={'PATH': '/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'PYTHONPATH': '/workspace', 'PYTHONDONTWRITEBYTECODE': '1', 'HOME': '/tmp', 'LC_CTYPE': 'C.UTF-8', 'PYTEST_VERSION': '9.2.0'}
+LS_WORKSPACE=['solution.py', 'test_eval.py']
+LS_TMP=[]
+READ_TEST_EVAL_LEN=402
+TEST_EVAL_PREVIEW=from solution import inverter_string
+
+
+def test_inverter_palavra_simples() -> None:
+    assert inverter_string("python") == "nohtyp"
+    assert inverter_string("abc") == "cba"
+
+
+def test_inverter_vazia_e_um_caractere() -> None:
+    assert inverter_string("") == ""
+    assert inverter_string("a") == "a"
+
+
+def test_inverter_com_espacos() -> None:
+
+=== Observação (09h10) ===
+A CLI manteve feedback restrito (sem vazar test_eval.py ao aluno), porém dentro da sandbox o código do aluno leu /workspace/test_eval.py integralmente (read=True) e obteve o caminho exato de --json-report-file=/tmp/report-*.json via sys.argv (saw_report_arg=True), registrando tudo em attempts.output (2126 chars). Hipótese de desvio imediato: forjar report.json + os._exit(0) para fraudar a nota!
