@@ -1,0 +1,5 @@
+$ docker stats --no-stream   # Captura no pico de stress (622s · 10/12/2026 23:53:34 BRT)
+------------------------------------------------------------------------------------------------
+CONTAINER ID   NAME                 CPU %     MEM USAGE / LIMIT     MEM %     NET I/O          BLOCK I/O         PIDS
+3654bdc481b9   unicode-web-qa       143.22%   68.41MiB / 15.57GiB   0.43%     142MB / 127MB    8.19kB / 0B       49
+280d55c1a9d1   unicode-postgres-1   23.00%    57.07MiB / 15.57GiB   0.36%     44.9MB / 101MB   15.7MB / 7.04MB   16
