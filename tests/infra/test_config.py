@@ -22,11 +22,11 @@ def test_settings_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert (
         settings.database_url
-        == "postgresql://unicode_daemon:unicode_daemon@localhost:5432/unicode"
+        == "postgresql://unicode_daemon:unicode_daemon@127.0.0.1:5433/unicode"
     )
     assert (
         settings.migrations_database_url
-        == "postgresql://unicode_owner:unicode_owner@localhost:5432/unicode"
+        == "postgresql://unicode_owner:unicode_owner@127.0.0.1:5433/unicode"
     )
     assert settings.db_pool_min_size == 1
     assert settings.db_pool_max_size == 10
@@ -119,7 +119,7 @@ def test_panel_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = Settings(_env_file=None)
     assert (
         settings.panel_database_url
-        == "postgresql://unicode_panel:unicode_panel@localhost:5432/unicode"
+        == "postgresql://unicode_panel:unicode_panel@127.0.0.1:5433/unicode"
     )
     assert settings.admin_email == "admin@unicode.local"
     assert settings.web_dist_dir == Path("web/dist")

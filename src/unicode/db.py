@@ -6,6 +6,7 @@ themselves; the caller decides the transaction boundaries (see docs/architecture
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from urllib.parse import urlsplit
 
 from psycopg import Connection
 from psycopg.rows import DictRow, dict_row
@@ -19,7 +20,24 @@ DictPool = ConnectionPool[DictConnection]
 _pool: DictPool | None = None
 
 
-def create_pool(conninfo: str, *, min_size: int = 1, max_size: int = 10) -> DictPool:
+def describe_database_target(conninfo: str) -> str:
+    """Return a credential-free `host:port/dbname` label for diagnostics."""
+    parsed = urlsplit(conninfo)
+    if parsed.hostname:
+        port = f":{parsed.port}" if parsed.port else ""
+        dbname = parsed.path.lstrip("/")
+        suffix = f"/{dbname}" if dbname else ""
+        return f"{parsed.hostname}{port}{suffix}"
+    return "PostgreSQL"
+
+
+def create_pool(
+    conninfo: str,
+    *,
+    min_size: int = 1,
+    max_size: int = 10,
+    timeout: float = 30.0,
+) -> DictPool:
     """Create and open a pool whose connections return rows as dicts."""
     return ConnectionPool(
         conninfo,
@@ -27,9 +45,26 @@ def create_pool(conninfo: str, *, min_size: int = 1, max_size: int = 10) -> Dict
         kwargs={"row_factory": dict_row},
         min_size=min_size,
         max_size=max_size,
+        timeout=timeout,
         open=True,
         name="unicode",
     )
+
+
+def verify_pool_connection(pool: DictPool, *, timeout: float = 5.0) -> None:
+    """Verify the pool can reach and query PostgreSQL within `timeout` seconds."""
+    try:
+        pool.wait(timeout=timeout)
+        with pool.connection(timeout=timeout) as conn:
+            conn.execute("SELECT 1").fetchone()
+    except Exception as exc:
+        target = describe_database_target(str(pool.conninfo))
+        raise RuntimeError(
+            f"Não foi possível conectar ao PostgreSQL em {target}. "
+            "Verifique se o container está ativo (`docker compose up -d --wait postgres`), "
+            "se a porta em `.env` coincide com `UNICODE_PG_PORT` e se as migrations foram "
+            f"aplicadas (`uv run alembic upgrade head`). Detalhe: {exc}"
+        ) from exc
 
 
 def get_pool() -> DictPool:

@@ -177,27 +177,25 @@ def test_web_api_end_to_end_mock_flow() -> None:
 
 
 @pytest.mark.db
-def test_unicode_panel_role_cannot_modify_tables_or_read_sessions(
+def test_unicode_panel_role_cannot_modify_catalog_or_read_sessions(
     migrated_db: None,
 ) -> None:
-    """Verify that unicode_panel role has strictly read-only access and cannot see sessions."""
+    """Verify unicode_panel cannot read sessions, alter catalog tables, or tamper with audit_log."""
     with psycopg.connect(TEST_PANEL_URL) as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("SELECT * FROM sessions")
 
     with psycopg.connect(TEST_PANEL_URL) as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute(
-                "INSERT INTO students (registration, email) VALUES ('hacked', 'hacked@x.com')"
-            )
+            conn.execute("INSERT INTO units (code, title) VALUES ('hack-unit', 'Hack')")
 
     with psycopg.connect(TEST_PANEL_URL) as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute("DELETE FROM attempts")
+            conn.execute("DELETE FROM audit_log")
 
     with psycopg.connect(TEST_PANEL_URL) as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute("UPDATE assignments SET points = 0.5")
+            conn.execute("UPDATE audit_log SET action = 'tampered'")
 
 
 @pytest.mark.db

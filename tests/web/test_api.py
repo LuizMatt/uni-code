@@ -399,3 +399,49 @@ def test_cli_web_invokes_uvicorn_run(monkeypatch: pytest.MonkeyPatch) -> None:
     assert called["host"] == "0.0.0.0"
     assert called["port"] == 9000
     assert called["app"].title == "UniCode - Painel do Professor"
+
+
+def test_describe_database_target_strips_credentials() -> None:
+    from unicode.db import describe_database_target
+
+    url = "postgresql://unicode_panel:super_secret_pw@127.0.0.1:5433/unicode"
+    label = describe_database_target(url)
+    assert label == "127.0.0.1:5433/unicode"
+    assert "super_secret_pw" not in label
+
+
+def test_web_lifespan_fails_fast_with_clear_message_when_db_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    closed = {"flag": False}
+
+    class BrokenPool:
+        conninfo = "postgresql://unicode_panel:secret@127.0.0.1:5433/unicode"
+
+        def wait(self, *, timeout: float = 5.0) -> None:
+            raise TimeoutError("connection refused")
+
+        def close(self) -> None:
+            closed["flag"] = True
+
+    monkeypatch.setattr(
+        "unicode.web.app.create_pool",
+        lambda *_args, **_kwargs: BrokenPool(),
+    )
+
+    app = create_app(settings=_make_settings())
+
+    async def _enter_lifespan() -> None:
+        async with app.router.lifespan_context(app):
+            pass
+
+    with pytest.raises(RuntimeError) as exc_info:
+        asyncio.run(_enter_lifespan())
+
+    msg = str(exc_info.value)
+    assert "127.0.0.1:5433/unicode" in msg
+    assert "secret" not in msg
+    assert "docker compose up -d --wait postgres" in msg
+    assert closed["flag"] is True

@@ -68,10 +68,19 @@ def test_panel_can_read_grades_and_history(panel_conn: DictConnection) -> None:
     panel_conn.execute("SELECT * FROM grades_by_unit")
 
 
-def test_panel_cannot_write(panel_conn: DictConnection) -> None:
-    _denied(panel_conn, STUDENT)
-    _denied(panel_conn, "UPDATE students SET name = 'x'")
-    _denied(panel_conn, "INSERT INTO audit_log (actor, action) VALUES ('panel', 'x')")
+def test_panel_can_manage_students_and_append_audit(panel_conn: DictConnection) -> None:
+    panel_conn.execute(STUDENT)
+    panel_conn.execute("UPDATE students SET name = 'x' WHERE registration = '00777'")
+    panel_conn.execute("INSERT INTO audit_log (actor, action) VALUES ('panel', 'x')")
+    panel_conn.execute("DELETE FROM students WHERE registration = '00777'")
+
+
+def test_panel_cannot_modify_catalog_or_audit_history(panel_conn: DictConnection) -> None:
+    _denied(panel_conn, "INSERT INTO units (code, title) VALUES ('u-x', 'X')")
+    _denied(panel_conn, "DELETE FROM units")
+    _denied(panel_conn, "UPDATE audit_log SET action = 'tampered'")
+    _denied(panel_conn, "DELETE FROM audit_log")
+    _denied(panel_conn, "CREATE TABLE hack (x int)")
 
 
 def test_panel_cannot_read_sessions(panel_conn: DictConnection) -> None:

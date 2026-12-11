@@ -30,7 +30,13 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from unicode.config import Settings, get_settings
-from unicode.db import DictConnection, DictPool, create_pool, transaction
+from unicode.db import (
+    DictConnection,
+    DictPool,
+    create_pool,
+    transaction,
+    verify_pool_connection,
+)
 from unicode.services.grades import (
     GradeReportError,
     format_grades_csv,
@@ -123,7 +129,14 @@ def create_app(
                 cfg.panel_database_url,
                 min_size=cfg.db_pool_min_size,
                 max_size=cfg.db_pool_max_size,
+                timeout=5.0,
             )
+            try:
+                verify_pool_connection(panel_pool, timeout=5.0)
+            except Exception:
+                panel_pool.close()
+                panel_pool = None
+                raise
         try:
             yield
         finally:

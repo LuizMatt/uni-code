@@ -13,12 +13,12 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    database_url: str = "postgresql://unicode_daemon:unicode_daemon@localhost:5432/unicode"
+    database_url: str = "postgresql://unicode_daemon:unicode_daemon@127.0.0.1:5433/unicode"
     migrations_database_url: str = (
-        "postgresql://unicode_owner:unicode_owner@localhost:5432/unicode"
+        "postgresql://unicode_owner:unicode_owner@127.0.0.1:5433/unicode"
     )
     panel_database_url: str = (
-        "postgresql://unicode_panel:unicode_panel@localhost:5432/unicode"
+        "postgresql://unicode_panel:unicode_panel@127.0.0.1:5433/unicode"
     )
     db_pool_min_size: int = 1
     db_pool_max_size: int = 10

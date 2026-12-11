@@ -9,20 +9,28 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from alembic.config import Config
+from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parent.parent
+_DOTENV = dotenv_values(ROOT / ".env")
 
-TEST_OWNER_URL = os.environ.get(
+
+def _env_or_dotenv(name: str, default: str) -> str:
+    value = os.environ.get(name) or _DOTENV.get(name)
+    return value if value else default
+
+
+TEST_OWNER_URL = _env_or_dotenv(
     "UNICODE_TEST_OWNER_URL",
-    "postgresql://unicode_owner:unicode_owner@localhost:5432/unicode_test",
+    "postgresql://unicode_owner:unicode_owner@127.0.0.1:5433/unicode_test",
 )
-TEST_DAEMON_URL = os.environ.get(
+TEST_DAEMON_URL = _env_or_dotenv(
     "UNICODE_TEST_DAEMON_URL",
-    "postgresql://unicode_daemon:unicode_daemon@localhost:5432/unicode_test",
+    "postgresql://unicode_daemon:unicode_daemon@127.0.0.1:5433/unicode_test",
 )
-TEST_PANEL_URL = os.environ.get(
+TEST_PANEL_URL = _env_or_dotenv(
     "UNICODE_TEST_PANEL_URL",
-    "postgresql://unicode_panel:unicode_panel@localhost:5432/unicode_test",
+    "postgresql://unicode_panel:unicode_panel@127.0.0.1:5433/unicode_test",
 )
 
 

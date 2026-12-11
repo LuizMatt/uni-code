@@ -77,15 +77,17 @@ cp .env.example .env
 
 *(No Windows PowerShell: `Copy-Item .env.example .env`)*
 
-Certifique-se de que as portas e credenciais no `.env` correspondam ao seu ambiente local (por padrão, a porta do PostgreSQL é mapeada para `5433` para evitar conflitos com instâncias locais existentes).
+Certifique-se de que as portas e credenciais no `.env` correspondam ao seu ambiente local (por padrão, o Docker Compose expõe o PostgreSQL em `127.0.0.1:5433` via `UNICODE_PG_PORT=5433` para evitar conflitos com instâncias locais na `5432`).
 
 ### 3. Iniciar o Banco de Dados
 
-Suba o container do PostgreSQL via Docker Compose:
+Suba o container do PostgreSQL via Docker Compose aguardando o banco ficar pronto:
 
 ```bash
-docker compose up -d postgres
+docker compose up -d --wait postgres
 ```
+
+*(Caso precise recriar os papéis/senhas do zero após alterar credenciais, rode `docker compose down -v` antes de subir novamente).*
 
 ### 4. Executar as Migrações do Banco de Dados
 
