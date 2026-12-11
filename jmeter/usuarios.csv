@@ -1,0 +1,9 @@
+email,senha,auth_b64,turma
+admin@unicode.local,change-me-in-prod,YWRtaW5AdW5pY29kZS5sb2NhbDpjaGFuZ2UtbWUtaW4tcHJvZA==,TURMA-A
+ADMIN@UNICODE.LOCAL,change-me-in-prod,QURNSU5AVU5JQ09ERS5MT0NBTDpjaGFuZ2UtbWUtaW4tcHJvZA==,TURMA-A
+Admin@Unicode.Local,change-me-in-prod,QWRtaW5AVW5pY29kZS5Mb2NhbDpjaGFuZ2UtbWUtaW4tcHJvZA==,TURMA-B
+admin@unicode.local,change-me-in-prod,YWRtaW5AdW5pY29kZS5sb2NhbDpjaGFuZ2UtbWUtaW4tcHJvZA==,TURMA-B
+ADMIN@UNICODE.LOCAL,change-me-in-prod,QURNSU5AVU5JQ09ERS5MT0NBTDpjaGFuZ2UtbWUtaW4tcHJvZA==,TURMA-A
+Admin@Unicode.Local,change-me-in-prod,QWRtaW5AVW5pY29kZS5Mb2NhbDpjaGFuZ2UtbWUtaW4tcHJvZA==,TURMA-A
+admin@unicode.local,change-me-in-prod,YWRtaW5AdW5pY29kZS5sb2NhbDpjaGFuZ2UtbWUtaW4tcHJvZA==,TURMA-B
+ADMIN@UNICODE.LOCAL,change-me-in-prod,QURNSU5AVU5JQ09ERS5MT0NBTDpjaGFuZ2UtbWUtaW4tcHJvZA==,TURMA-B
