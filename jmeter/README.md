@@ -47,7 +47,7 @@ Restaure o banco antes de executar:
 ```powershell
 uv run python seed.py --reset
 cd jmeter
-C:\Users\luizm\Desktop\apache-jmeter-5.6.3\apache-jmeter-5.6.3\bin\jmeter.bat -n -t carga.jmx -l resultados\carga.jtl -f -e -o relatorios\carga -Jjmeter.reportgenerator.overall_granularity=5000
+jmeter -n -t carga.jmx -l resultados\carga.jtl -f -e -o relatorios\carga -Jjmeter.reportgenerator.overall_granularity=5000
 ```
 
 Abra o relatório em `jmeter/relatorios/carga/index.html`.
@@ -65,7 +65,7 @@ No terminal principal, restaure o banco e execute o stress:
 ```powershell
 uv run python seed.py --reset
 cd jmeter
-C:\Users\luizm\Desktop\apache-jmeter-5.6.3\apache-jmeter-5.6.3\bin\jmeter.bat -n -t stress.jmx -l resultados\stress.jtl -f -e -o relatorios\stress -Jjmeter.reportgenerator.overall_granularity=10000
+jmeter -n -t stress.jmx -l resultados\stress.jtl -f -e -o relatorios\stress -Jjmeter.reportgenerator.overall_granularity=10000
 ```
 
 Abra o relatório em `jmeter/relatorios/stress/index.html`.
