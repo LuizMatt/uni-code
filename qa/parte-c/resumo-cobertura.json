@@ -1,0 +1,957 @@
+{
+  "metadata": {
+    "sistema": "UniCode",
+    "commit_testado": "4d99ccd",
+    "versao_plano": "Entrega 2 · Parte C",
+    "autor": "Luiz Matheus Rodrigues Lins (2323080041)"
+  },
+  "coverage": {
+    "subtotal_enunciado_rf_rn_rnf": {
+      "total": 29,
+      "covered": 29,
+      "uncovered": 0,
+      "pct": 100.0
+    },
+    "total_geral_plano_4_5": {
+      "total": 40,
+      "covered": 40,
+      "uncovered": 0,
+      "pct": 100.0
+    },
+    "by_category": {
+      "RF": {
+        "label": "Requisitos Funcionais (RF01–RF08)",
+        "total": 8,
+        "covered": 8,
+        "uncovered": 0,
+        "pct": 100.0
+      },
+      "RN": {
+        "label": "Regras de Negócio (RN01–RN15)",
+        "total": 15,
+        "covered": 15,
+        "uncovered": 0,
+        "pct": 100.0
+      },
+      "RNF": {
+        "label": "Requisitos Não Funcionais (RNF01–RNF06)",
+        "total": 6,
+        "covered": 6,
+        "uncovered": 0,
+        "pct": 100.0
+      },
+      "PM": {
+        "label": "Matriz de Permissões (PM01–PM11)",
+        "total": 11,
+        "covered": 11,
+        "uncovered": 0,
+        "pct": 100.0
+      }
+    }
+  },
+  "execution": {
+    "total_cts": 68,
+    "passed_cts": 55,
+    "failed_cts": 13,
+    "blocked_cts": 0,
+    "total_defects": 15
+  },
+  "requirements": [
+    {
+      "id": "RF01",
+      "categoria": "RF",
+      "descricao": "Autenticação do aluno via SSH com ForceCommand em container exclusivo",
+      "casos_formatados": "CT-001 a CT-007",
+      "ct_ids": [
+        "CT-001",
+        "CT-002",
+        "CT-003",
+        "CT-004",
+        "CT-005",
+        "CT-006",
+        "CT-007"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 6,
+      "failed_cts": 1,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-004",
+        "DEF-005"
+      ]
+    },
+    {
+      "id": "RF02",
+      "categoria": "RF",
+      "descricao": "Sorteio determinístico e idempotente de questões por unidade",
+      "casos_formatados": "CT-011 a CT-013",
+      "ct_ids": [
+        "CT-011",
+        "CT-012",
+        "CT-013"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 3,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RF03",
+      "categoria": "RF",
+      "descricao": "Consulta pela CLI de enunciados, templates, tentativas e pontuação",
+      "casos_formatados": "CT-010, CT-014 a CT-016, CT-062, SE-01",
+      "ct_ids": [
+        "CT-010",
+        "CT-014",
+        "CT-015",
+        "CT-016",
+        "CT-062"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 3,
+      "failed_cts": 2,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-003",
+        "DEF-009"
+      ]
+    },
+    {
+      "id": "RF04",
+      "categoria": "RF",
+      "descricao": "Submissão de código via unicode submit com execução isolada",
+      "casos_formatados": "CT-018 a CT-020, CT-024, CT-026, CT-062, SE-01",
+      "ct_ids": [
+        "CT-018",
+        "CT-019",
+        "CT-020",
+        "CT-024",
+        "CT-026",
+        "CT-062"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 5,
+      "failed_cts": 1,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-009"
+      ]
+    },
+    {
+      "id": "RF05",
+      "categoria": "RF",
+      "descricao": "Controle de até 3 tentativas e pontuação binária tudo ou nada (0,5 / 0,0)",
+      "casos_formatados": "CT-019 a CT-023, SE-01",
+      "ct_ids": [
+        "CT-019",
+        "CT-020",
+        "CT-021",
+        "CT-022",
+        "CT-023"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 5,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RF06",
+      "categoria": "RF",
+      "descricao": "Importação de turmas via CSV na CLI administrativa e painel",
+      "casos_formatados": "CT-036 a CT-040, CT-054, CT-066, SE-02",
+      "ct_ids": [
+        "CT-036",
+        "CT-037",
+        "CT-038",
+        "CT-039",
+        "CT-040",
+        "CT-054",
+        "CT-066"
+      ],
+      "extras": [
+        "SE-02"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 6,
+      "failed_cts": 1,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-012",
+        "DEF-015"
+      ]
+    },
+    {
+      "id": "RF07",
+      "categoria": "RF",
+      "descricao": "Reset administrativo de tentativas com novo sorteio e histórico preservado",
+      "casos_formatados": "CT-025, CT-042 a CT-044",
+      "ct_ids": [
+        "CT-025",
+        "CT-042",
+        "CT-043",
+        "CT-044"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 4,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RF08",
+      "categoria": "RF",
+      "descricao": "Painel web do professor com dashboard, alunos, submissões e exportação CSV",
+      "casos_formatados": "CT-046, CT-047, CT-049 a CT-055, CT-064 a CT-068, SE-02",
+      "ct_ids": [
+        "CT-046",
+        "CT-047",
+        "CT-049",
+        "CT-050",
+        "CT-051",
+        "CT-052",
+        "CT-053",
+        "CT-054",
+        "CT-055",
+        "CT-064",
+        "CT-065",
+        "CT-066",
+        "CT-067",
+        "CT-068"
+      ],
+      "extras": [
+        "SE-02"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 9,
+      "failed_cts": 5,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-002",
+        "DEF-010",
+        "DEF-011",
+        "DEF-012",
+        "DEF-013",
+        "DEF-015"
+      ]
+    },
+    {
+      "id": "RN01",
+      "categoria": "RN",
+      "descricao": "Acesso SSH exclusivo a aluno cadastrado (e-mail + matrícula) em container próprio",
+      "casos_formatados": "CT-001 a CT-007",
+      "ct_ids": [
+        "CT-001",
+        "CT-002",
+        "CT-003",
+        "CT-004",
+        "CT-005",
+        "CT-006",
+        "CT-007"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 6,
+      "failed_cts": 1,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-004"
+      ]
+    },
+    {
+      "id": "RN02",
+      "categoria": "RN",
+      "descricao": "E-mail do aluno único no sistema sem diferenciar maiúsculas (citext)",
+      "casos_formatados": "CT-002, CT-039, CT-054",
+      "ct_ids": [
+        "CT-002",
+        "CT-039",
+        "CT-054"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 3,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RN03",
+      "categoria": "RN",
+      "descricao": "Sorteio determinístico de subconjunto fixo (2 de 5) no 1º acesso à unidade",
+      "casos_formatados": "CT-011",
+      "ct_ids": [
+        "CT-011"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 1,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RN04",
+      "categoria": "RN",
+      "descricao": "Idempotência do sorteio em novos logins e reconexões SSH",
+      "casos_formatados": "CT-012, CT-013",
+      "ct_ids": [
+        "CT-012",
+        "CT-013"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 2,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RN05",
+      "categoria": "RN",
+      "descricao": "Limite máximo de 3 tentativas por questão; 4ª submissão recusada",
+      "casos_formatados": "CT-018, CT-022, CT-023, CT-026, CT-063, SE-01",
+      "ct_ids": [
+        "CT-018",
+        "CT-022",
+        "CT-023",
+        "CT-026",
+        "CT-063"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 5,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RN06",
+      "categoria": "RN",
+      "descricao": "Pontuação tudo ou nada: 100% dos testes aprovados vale 0,5; falha vale 0",
+      "casos_formatados": "CT-019, CT-020, CT-059, SE-01",
+      "ct_ids": [
+        "CT-019",
+        "CT-020",
+        "CT-059"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 2,
+      "failed_cts": 1,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-006"
+      ]
+    },
+    {
+      "id": "RN07",
+      "categoria": "RN",
+      "descricao": "Estados finais aprovada (passed) e esgotada (exhausted) recusam novas submissões",
+      "casos_formatados": "CT-020 a CT-023",
+      "ct_ids": [
+        "CT-020",
+        "CT-021",
+        "CT-022",
+        "CT-023"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 4,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RN08",
+      "categoria": "RN",
+      "descricao": "Registro atômico de cada tentativa sem estado inconsistente em queda",
+      "casos_formatados": "CT-027, CT-060, CT-063, SE-01",
+      "ct_ids": [
+        "CT-027",
+        "CT-060",
+        "CT-063"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 2,
+      "failed_cts": 1,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-007"
+      ]
+    },
+    {
+      "id": "RN09",
+      "categoria": "RN",
+      "descricao": "Reset exclusivo do professor: invalida sorteio, prioriza inéditas e preserva histórico",
+      "casos_formatados": "CT-025, CT-042 a CT-044",
+      "ct_ids": [
+        "CT-025",
+        "CT-042",
+        "CT-043",
+        "CT-044"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 4,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RN10",
+      "categoria": "RN",
+      "descricao": "Importação CSV linha a linha com savepoints, upsert e rejeição isolada de colisões",
+      "casos_formatados": "CT-036 a CT-040, CT-066, CT-067, SE-02",
+      "ct_ids": [
+        "CT-036",
+        "CT-037",
+        "CT-038",
+        "CT-039",
+        "CT-040",
+        "CT-066",
+        "CT-067"
+      ],
+      "extras": [
+        "SE-02"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 5,
+      "failed_cts": 2,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-012",
+        "DEF-013"
+      ]
+    },
+    {
+      "id": "RN11",
+      "categoria": "RN",
+      "descricao": "Sandbox efêmera (1 vCPU, 256 MB, timeout); estouro gera error e consome tentativa",
+      "casos_formatados": "CT-026, CT-028 a CT-032, CT-061, SE-01",
+      "ct_ids": [
+        "CT-026",
+        "CT-028",
+        "CT-029",
+        "CT-030",
+        "CT-031",
+        "CT-032",
+        "CT-061"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 5,
+      "failed_cts": 2,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-001",
+        "DEF-008"
+      ]
+    },
+    {
+      "id": "RN12",
+      "categoria": "RN",
+      "descricao": "Testes ocultos e credenciais do banco inacessíveis ao aluno (apenas daemon)",
+      "casos_formatados": "CT-011, CT-019, CT-034, CT-059, SE-01",
+      "ct_ids": [
+        "CT-011",
+        "CT-019",
+        "CT-034",
+        "CT-059"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 2,
+      "failed_cts": 2,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-006"
+      ]
+    },
+    {
+      "id": "RN13",
+      "categoria": "RN",
+      "descricao": "Sessão efêmera em hash SHA-256 com TTL de 4 h e destruição imediata no logout",
+      "casos_formatados": "CT-001, CT-008 a CT-010",
+      "ct_ids": [
+        "CT-001",
+        "CT-008",
+        "CT-009",
+        "CT-010"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 4,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RN14",
+      "categoria": "RN",
+      "descricao": "Trilha imutável audit_log para ações administrativas e eventos sensíveis",
+      "casos_formatados": "CT-001, CT-007, CT-009, CT-011, CT-036, CT-041, CT-042, CT-058",
+      "ct_ids": [
+        "CT-001",
+        "CT-007",
+        "CT-009",
+        "CT-011",
+        "CT-036",
+        "CT-041",
+        "CT-042",
+        "CT-058"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 8,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RN15",
+      "categoria": "RN",
+      "descricao": "Janela de avaliação não aplicada automaticamente (opens_at/closes_at nulos)",
+      "casos_formatados": "CT-017",
+      "ct_ids": [
+        "CT-017"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 1,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RNF01",
+      "categoria": "RNF",
+      "descricao": "Isolamento total de rede (--network none) no ambiente do aluno",
+      "casos_formatados": "CT-033, SE-01",
+      "ct_ids": [
+        "CT-033"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 1,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-005"
+      ]
+    },
+    {
+      "id": "RNF02",
+      "categoria": "RNF",
+      "descricao": "Segregação de privilégios (não-root), proteção de testes ocultos e IPC restrito",
+      "casos_formatados": "CT-033, CT-034, CT-057, CT-059, CT-062, SE-01, SE-02",
+      "ct_ids": [
+        "CT-033",
+        "CT-034",
+        "CT-057",
+        "CT-059",
+        "CT-062"
+      ],
+      "extras": [
+        "SE-01",
+        "SE-02"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 2,
+      "failed_cts": 3,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-005",
+        "DEF-006",
+        "DEF-009",
+        "DEF-014",
+        "DEF-015"
+      ]
+    },
+    {
+      "id": "RNF03",
+      "categoria": "RNF",
+      "descricao": "Sandbox Docker efêmera com limites rígidos (1 vCPU, 256 MB RAM, timeout 10 s)",
+      "casos_formatados": "CT-028 a CT-033, CT-059, CT-061, SE-01",
+      "ct_ids": [
+        "CT-028",
+        "CT-029",
+        "CT-030",
+        "CT-031",
+        "CT-032",
+        "CT-033",
+        "CT-059",
+        "CT-061"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 5,
+      "failed_cts": 3,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-001",
+        "DEF-006",
+        "DEF-008",
+        "DEF-014"
+      ]
+    },
+    {
+      "id": "RNF04",
+      "categoria": "RNF",
+      "descricao": "Atomicidade transacional e persistência de submissões no PostgreSQL",
+      "casos_formatados": "CT-027, CT-060, CT-063, SE-01",
+      "ct_ids": [
+        "CT-027",
+        "CT-060",
+        "CT-063"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 2,
+      "failed_cts": 1,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-007",
+        "DEF-014"
+      ]
+    },
+    {
+      "id": "RNF05",
+      "categoria": "RNF",
+      "descricao": "Concorrência em laboratório (30 a 50 alunos simultâneos sem travar o servidor)",
+      "casos_formatados": "Teste de carga e stress (Parte D — JMeter), SE-01",
+      "ct_ids": [],
+      "extras": [
+        "Teste de carga e stress (Parte D — JMeter)",
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 0,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "RNF06",
+      "categoria": "RNF",
+      "descricao": "Padronização do ambiente de avaliação com Python 3.12 e dependências controladas",
+      "casos_formatados": "CT-035",
+      "ct_ids": [
+        "CT-035"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 1,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "PM01",
+      "categoria": "PM",
+      "descricao": "Autenticar por SSH e abrir sessão em container (Aluno: Sim · Professor: Não)",
+      "casos_formatados": "CT-001, CT-056",
+      "ct_ids": [
+        "CT-001",
+        "CT-056"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 2,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "PM02",
+      "categoria": "PM",
+      "descricao": "Sortear e visualizar próprias questões (Aluno: Sim · Professor: Não)",
+      "casos_formatados": "CT-011 a CT-013, CT-024, CT-056",
+      "ct_ids": [
+        "CT-011",
+        "CT-012",
+        "CT-013",
+        "CT-024",
+        "CT-056"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 5,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "PM03",
+      "categoria": "PM",
+      "descricao": "Consultar próprio status e tentativas (Aluno: Sim · Professor: Não)",
+      "casos_formatados": "CT-010, CT-014, CT-015",
+      "ct_ids": [
+        "CT-010",
+        "CT-014",
+        "CT-015"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 3,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "PM04",
+      "categoria": "PM",
+      "descricao": "Submeter solução das próprias questões (Aluno: Sim · Professor: Não)",
+      "casos_formatados": "CT-018 a CT-020, CT-024, CT-056",
+      "ct_ids": [
+        "CT-018",
+        "CT-019",
+        "CT-020",
+        "CT-024",
+        "CT-056"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 5,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "PM05",
+      "categoria": "PM",
+      "descricao": "Ver questões, códigos ou notas de outro aluno (Aluno: Não · Professor: Sim)",
+      "casos_formatados": "CT-048, CT-051, CT-052, CT-057, SE-02",
+      "ct_ids": [
+        "CT-048",
+        "CT-051",
+        "CT-052",
+        "CT-057"
+      ],
+      "extras": [
+        "SE-02"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 4,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "PM06",
+      "categoria": "PM",
+      "descricao": "Importar/gerenciar turma e alunos (Aluno: Não · Professor: Sim)",
+      "casos_formatados": "CT-036, CT-048, CT-054, CT-055, CT-065, CT-067, SE-02",
+      "ct_ids": [
+        "CT-036",
+        "CT-048",
+        "CT-054",
+        "CT-055",
+        "CT-065",
+        "CT-067"
+      ],
+      "extras": [
+        "SE-02"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 3,
+      "failed_cts": 3,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-002",
+        "DEF-011",
+        "DEF-013"
+      ]
+    },
+    {
+      "id": "PM07",
+      "categoria": "PM",
+      "descricao": "Resetar tentativas de um aluno (Aluno: Não · Professor: Sim)",
+      "casos_formatados": "CT-042",
+      "ct_ids": [
+        "CT-042"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 1,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "PM08",
+      "categoria": "PM",
+      "descricao": "Acessar painel web administrativo (Aluno: Não · Professor: Sim)",
+      "casos_formatados": "CT-046 a CT-050, CT-068, SE-02",
+      "ct_ids": [
+        "CT-046",
+        "CT-047",
+        "CT-048",
+        "CT-049",
+        "CT-050",
+        "CT-068"
+      ],
+      "extras": [
+        "SE-02"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 6,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "PM09",
+      "categoria": "PM",
+      "descricao": "Exportar notas consolidadas em CSV (Aluno: Não · Professor: Sim)",
+      "casos_formatados": "CT-045, CT-048, CT-053, CT-064, SE-02",
+      "ct_ids": [
+        "CT-045",
+        "CT-048",
+        "CT-053",
+        "CT-064"
+      ],
+      "extras": [
+        "SE-02"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 3,
+      "failed_cts": 1,
+      "blocked_cts": 0,
+      "defects": [
+        "DEF-010"
+      ]
+    },
+    {
+      "id": "PM10",
+      "categoria": "PM",
+      "descricao": "Ler testes ocultos test_eval.py (Aluno: Não · Professor: Não — só daemon)",
+      "casos_formatados": "CT-034, CT-052, SE-01",
+      "ct_ids": [
+        "CT-034",
+        "CT-052"
+      ],
+      "extras": [
+        "SE-01"
+      ],
+      "cobertura": "Coberto",
+      "passed_cts": 1,
+      "failed_cts": 1,
+      "blocked_cts": 0,
+      "defects": []
+    },
+    {
+      "id": "PM11",
+      "categoria": "PM",
+      "descricao": "Consultar audit_log (Aluno: Não · Professor: somente via SQL, não no painel)",
+      "casos_formatados": "CT-058",
+      "ct_ids": [
+        "CT-058"
+      ],
+      "extras": [],
+      "cobertura": "Coberto",
+      "passed_cts": 1,
+      "failed_cts": 0,
+      "blocked_cts": 0,
+      "defects": []
+    }
+  ],
+  "doubts": [
+    {
+      "id": "D01",
+      "descricao": "audit_log inacessível via painel web e consultável apenas via SQL (SELECT)",
+      "casos_formatados": "CT-058",
+      "ct_ids": [
+        "CT-058"
+      ],
+      "cobertura": "Coberto",
+      "defects": []
+    },
+    {
+      "id": "D02",
+      "descricao": "Painel exibe código/status submetido sem executar testes; testes locais só via CLI",
+      "casos_formatados": "CT-052",
+      "ct_ids": [
+        "CT-052"
+      ],
+      "cobertura": "Coberto",
+      "defects": []
+    },
+    {
+      "id": "D03",
+      "descricao": "Limite de timeout da sandbox fixado em 10 s (valores limite 9 s, 10 s e 11 s)",
+      "casos_formatados": "CT-028 a CT-030",
+      "ct_ids": [
+        "CT-028",
+        "CT-029",
+        "CT-030"
+      ],
+      "cobertura": "Coberto",
+      "defects": [
+        "DEF-001"
+      ]
+    },
+    {
+      "id": "D04",
+      "descricao": "Reset administrativo isolado por aluno e unidade, sem afetar colegas",
+      "casos_formatados": "CT-043",
+      "ct_ids": [
+        "CT-043"
+      ],
+      "cobertura": "Coberto",
+      "defects": []
+    },
+    {
+      "id": "D05",
+      "descricao": "Matrícula trancada (202601099 / Marcos Lima) tratada como acesso negado",
+      "casos_formatados": "CT-006",
+      "ct_ids": [
+        "CT-006"
+      ],
+      "cobertura": "Coberto",
+      "defects": [
+        "DEF-004"
+      ]
+    },
+    {
+      "id": "D06",
+      "descricao": "Ausência de bloqueio por janela (RN15) confirmada como risco aceito",
+      "casos_formatados": "CT-017",
+      "ct_ids": [
+        "CT-017"
+      ],
+      "cobertura": "Coberto",
+      "defects": []
+    }
+  ]
+}
