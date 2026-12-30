@@ -50,6 +50,10 @@ def extract_expected_test_names(test_eval_source: str) -> set[str]:
     return expected
 
 
+def _sanitize_nul(text: str) -> str:
+    return text.replace("\x00", "\ufffd")
+
+
 def _truncate_output(text: str, max_chars: int = _MAX_DIAGNOSTIC_OUTPUT_CHARS) -> str:
     if len(text) <= max_chars:
         return text
@@ -305,7 +309,20 @@ def _parse_container_execution(
         expected_test_names=expected_test_names,
         oom_killed=oom_killed,
     )
-    return replace(raw, diagnostic_output=_truncate_output(raw.diagnostic_output))
+    return replace(
+        raw,
+        diagnostic_output=_truncate_output(_sanitize_nul(raw.diagnostic_output)),
+        first_failed_test=(
+            _sanitize_nul(raw.first_failed_test)
+            if raw.first_failed_test is not None
+            else None
+        ),
+        error_category=(
+            _sanitize_nul(raw.error_category)
+            if raw.error_category is not None
+            else None
+        ),
+    )
 
 
 def run_in_sandbox(

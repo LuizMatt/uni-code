@@ -15,7 +15,7 @@ from unicode.models.question import (
     UnitDefinition,
 )
 
-_SLUG_RE = re.compile(r"^[a-z0-9-]+$")
+SLUG_RE: re.Pattern[str] = re.compile(r"^[a-z0-9-]+$")
 _REQUIRED_QUESTION_FILES = ("README.md", "template.py", "test_eval.py")
 
 
@@ -156,7 +156,7 @@ def scan_and_validate_questions_dir(root_dir: Path) -> ScanResult:
                 continue
 
             slug = q_dir.name
-            if not _SLUG_RE.fullmatch(slug):
+            if not SLUG_RE.fullmatch(slug):
                 issues.append(
                     QuestionIssue(
                         path=q_dir,
