@@ -99,6 +99,30 @@ def test_cannot_delete_student_with_history(
     )
 
 
+def test_student_status_defaults_to_active_and_enforces_check_constraint(
+    owner_conn: DictConnection, seed: dict[str, Any]
+) -> None:
+    assert _scalar(owner_conn, "SELECT status FROM students WHERE registration = '00123'") == (
+        "active"
+    )
+
+    owner_conn.execute(
+        "INSERT INTO students (registration, email, name, status) "
+        "VALUES ('202601099', 'marcos.lima@aluno.dev', 'Marcos Lima', 'locked')"
+    )
+    assert (
+        _scalar(owner_conn, "SELECT status FROM students WHERE registration = '202601099'")
+        == "locked"
+    )
+
+    _expect_error(
+        owner_conn,
+        errors.CheckViolation,
+        "INSERT INTO students (registration, email, status) "
+        "VALUES ('00998', 'inv@uni.edu', 'suspended')",
+    )
+
+
 # --- identity -----------------------------------------------------------------
 
 
@@ -246,3 +270,48 @@ def test_grades_by_unit_ignores_replaced(owner_conn: DictConnection, seed: dict[
     _assign(owner_conn, seed["q_a1"], seed["unit_a"], "replaced", 0)
     rows = owner_conn.execute("SELECT * FROM grades_by_unit").fetchall()
     assert rows == []
+
+
+def test_seed_script_populates_locked_student_202601099(
+    migrated_db: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib.util
+
+    from tests.support import ROOT, TEST_DAEMON_URL, TEST_OWNER_URL
+    from unicode.db import close_pool
+
+    monkeypatch.setenv("UNICODE_DATABASE_URL", TEST_DAEMON_URL)
+    monkeypatch.setenv("UNICODE_MIGRATIONS_DATABASE_URL", TEST_OWNER_URL)
+    close_pool()
+
+    spec = importlib.util.spec_from_file_location("unicode_seed_script", ROOT / "seed.py")
+    assert spec is not None and spec.loader is not None
+    seed_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(seed_mod)
+
+    try:
+        seed_mod.run_seed(reset=True)
+        with psycopg.connect(TEST_OWNER_URL) as conn:
+            row = conn.execute(
+                "SELECT registration, email, name, class_group, status "
+                "FROM students WHERE registration = '202601099'"
+            ).fetchone()
+            assert row == (
+                "202601099",
+                "marcos.lima@aluno.dev",
+                "Marcos Lima",
+                "TURMA-B",
+                "locked",
+            )
+            asg_count = conn.execute(
+                "SELECT COUNT(*) FROM assignments WHERE student_registration = '202601099'"
+            ).fetchone()
+            assert asg_count == (0,)
+    finally:
+        close_pool()
+        with psycopg.connect(TEST_OWNER_URL) as conn:
+            conn.execute(
+                "TRUNCATE audit_log, sessions, attempts, assignments, questions, units, students "
+                "RESTART IDENTITY CASCADE"
+            )

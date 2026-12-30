@@ -59,3 +59,36 @@ def test_student_dataclass() -> None:
     )
     assert student.registration == "00123"
     assert student.created_at == now
+
+
+def test_student_and_row_status_defaults_and_locked() -> None:
+    from unicode.models import VALID_STUDENT_STATUSES
+
+    assert VALID_STUDENT_STATUSES == ("active", "locked")
+
+    default_row = StudentRow(line_number=2, registration="001", email="a@uni.edu")
+    assert default_row.status is None
+
+    locked_row = StudentRow(
+        line_number=3,
+        registration="202601099",
+        email="marcos.lima@aluno.dev",
+        name="Marcos Lima",
+        class_group="TURMA-B",
+        status="locked",
+    )
+    assert locked_row.status == "locked"
+
+    now = datetime.now(UTC)
+    active_student = Student("001", "a@uni.edu", "A", "T01", now)
+    assert active_student.status == "active"
+
+    locked_student = Student(
+        "202601099",
+        "marcos.lima@aluno.dev",
+        "Marcos Lima",
+        "TURMA-B",
+        now,
+        status="locked",
+    )
+    assert locked_student.status == "locked"
