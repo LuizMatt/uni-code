@@ -19,7 +19,7 @@ from unicode.models.attempt import (
 )
 from unicode.models.sandbox import SandboxResult
 from unicode.sandbox.runner import DockerSandboxRunner, SandboxRunner
-from unicode.services.questions import read_question_timeout
+from unicode.services.questions import SLUG_RE, read_question_timeout
 
 _MAX_ATTEMPTS = 3
 
@@ -30,6 +30,14 @@ class SubmissionError(Exception):
 
 class EmptySubmissionError(SubmissionError):
     """Raised when submitted code is empty or whitespace-only."""
+
+
+class InvalidSubmissionCodeError(SubmissionError):
+    """Raised when submitted code contains invalid characters such as NUL bytes."""
+
+
+class InvalidIdentifierError(SubmissionError):
+    """Raised when a unit_code or question_slug fails slug validation or path containment."""
 
 
 class AssignmentNotFoundError(SubmissionError):
@@ -93,17 +101,40 @@ def list_attempts(conn: DictConnection, assignment_id: int) -> list[Attempt]:
     return [_row_to_attempt(r) for r in rows]
 
 
-def reserve_attempt(
+def sanitize_pg_text(value: str) -> str:
+    """Replace NUL bytes with Unicode replacement character for PostgreSQL TEXT columns."""
+    return value.replace("\x00", "\ufffd")
+
+
+def validate_submission_code(code: str) -> None:
+    """Validate that submitted code is non-empty and free of NUL bytes."""
+    if not code or not code.strip():
+        raise EmptySubmissionError("código da submissão não pode ser vazio")
+    if "\x00" in code:
+        raise InvalidSubmissionCodeError(
+            "código da submissão contém byte nulo (\\x00) inválido"
+        )
+
+
+def validate_identifier(value: str, label: str) -> str:
+    """Validate and normalize a unit_code or question_slug identifier."""
+    cleaned = value.strip()
+    if not (cleaned and SLUG_RE.fullmatch(cleaned)):
+        raise InvalidIdentifierError(
+            f"{label} inválido: '{value}' (use apenas letras minúsculas, números e hifens)"
+        )
+    return cleaned
+
+
+def _check_assignment_eligibility(
     conn: DictConnection,
     registration: str,
     unit_code: str,
     question_slug: str,
-    code: str,
-) -> ReservedAttempt:
-    """Phase A: Lock active assignment, validate eligibility, and insert a 'running' attempt."""
-    if not code or not code.strip():
-        raise EmptySubmissionError("código da submissão não pode ser vazio")
-
+    *,
+    for_update: bool,
+) -> tuple[Assignment, int]:
+    lock_clause = " FOR UPDATE OF a" if for_update else ""
     row = conn.execute(
         "SELECT a.id, a.student_registration, a.unit_id, u.code AS unit_code, "
         "a.question_id, q.slug AS question_slug, a.round, a.state, a.points, a.created_at "
@@ -111,8 +142,8 @@ def reserve_attempt(
         "JOIN questions q ON q.id = a.question_id "
         "JOIN units u ON u.id = a.unit_id "
         "WHERE a.student_registration = %s AND u.code = %s AND q.slug = %s "
-        "AND a.state <> 'replaced' "
-        "FOR UPDATE OF a",
+        "AND a.state <> 'replaced'"
+        f"{lock_clause}",
         (registration, unit_code, question_slug),
     ).fetchone()
 
@@ -150,7 +181,36 @@ def reserve_attempt(
             f"limite de {_MAX_ATTEMPTS} tentativas já atingido para a questão '{question_slug}'"
         )
 
-    next_number = len(existing_attempts) + 1
+    return assignment, len(existing_attempts)
+
+
+def verify_assignment_eligibility(
+    conn: DictConnection,
+    registration: str,
+    unit_code: str,
+    question_slug: str,
+) -> Assignment:
+    """Verify that the student has an eligible pending assignment without locking."""
+    assignment, _ = _check_assignment_eligibility(
+        conn, registration, unit_code, question_slug, for_update=False
+    )
+    return assignment
+
+
+def reserve_attempt(
+    conn: DictConnection,
+    registration: str,
+    unit_code: str,
+    question_slug: str,
+    code: str,
+) -> ReservedAttempt:
+    """Phase A: Lock active assignment, validate eligibility, and insert a 'running' attempt."""
+    validate_submission_code(code)
+    assignment, existing_count = _check_assignment_eligibility(
+        conn, registration, unit_code, question_slug, for_update=True
+    )
+
+    next_number = existing_count + 1
     inserted = conn.execute(
         "INSERT INTO attempts (assignment_id, number, status, code) "
         "VALUES (%s, %s, 'running', %s) "
@@ -209,6 +269,18 @@ def finalize_attempt(
     else:
         final_status = "error"
 
+    diagnostic_output = sanitize_pg_text(sandbox_result.diagnostic_output)
+    first_failed_test = (
+        sanitize_pg_text(sandbox_result.first_failed_test)
+        if sandbox_result.first_failed_test is not None
+        else None
+    )
+    error_category = (
+        sanitize_pg_text(sandbox_result.error_category)
+        if sandbox_result.error_category is not None
+        else None
+    )
+
     updated_att_row = conn.execute(
         "UPDATE attempts "
         "SET status = %s, tests_total = %s, tests_passed = %s, "
@@ -220,7 +292,7 @@ def finalize_attempt(
             final_status,
             tests_total,
             tests_passed,
-            sandbox_result.diagnostic_output,
+            diagnostic_output,
             attempt_id,
         ),
     ).fetchone()
@@ -295,8 +367,8 @@ def finalize_attempt(
         attempts_remaining=attempts_remaining,
         assignment_state=new_state,
         points=new_points,
-        first_failed_test=sandbox_result.first_failed_test if final_status == "failed" else None,
-        error_category=sandbox_result.error_category if final_status == "error" else None,
+        first_failed_test=first_failed_test if final_status == "failed" else None,
+        error_category=error_category if final_status == "error" else None,
     )
 
     return SubmissionResult(
@@ -318,23 +390,36 @@ def submit_solution(
     actor: str | None = None,
 ) -> SubmissionResult:
     """Orchestrate Phase A, Phase B (sandbox outside DB tx), and Phase C (finalize)."""
+    safe_unit = validate_identifier(unit_code, "unit_code")
+    safe_slug = validate_identifier(question_slug, "question_slug")
+    validate_submission_code(code)
+
+    with transaction(pool) as conn:
+        verify_assignment_eligibility(conn, registration, safe_unit, safe_slug)
+
     q_dir = questions_dir if questions_dir is not None else get_settings().questions_dir
-    question_dir = q_dir / unit_code / question_slug
+    base_dir = q_dir.resolve()
+    question_dir = (base_dir / safe_unit / safe_slug).resolve()
+    if not question_dir.is_relative_to(base_dir):
+        raise InvalidIdentifierError(
+            f"caminho inválido para '{safe_unit}/{safe_slug}'"
+        )
+
     test_eval_path = question_dir / "test_eval.py"
     if not test_eval_path.exists() or not test_eval_path.is_file():
         raise QuestionTestNotFoundError(
-            f"arquivo de avaliação não encontrado para '{unit_code}/{question_slug}'"
+            f"arquivo de avaliação não encontrado para '{safe_unit}/{safe_slug}'"
         )
 
     try:
         question_timeout = read_question_timeout(question_dir)
     except ValueError as exc:
         raise SubmissionError(
-            f"configuração inválida para '{unit_code}/{question_slug}': {exc}"
+            f"configuração inválida para '{safe_unit}/{safe_slug}': {exc}"
         ) from exc
 
     with transaction(pool) as conn:
-        reserved = reserve_attempt(conn, registration, unit_code, question_slug, code)
+        reserved = reserve_attempt(conn, registration, safe_unit, safe_slug, code)
 
     active_runner: SandboxRunner = runner if runner is not None else DockerSandboxRunner()
     try:
@@ -352,13 +437,29 @@ def submit_solution(
             diagnostic_output=f"Falha interna ao executar sandbox: {exc}",
         )
 
-    with transaction(pool) as conn:
-        return finalize_attempt(
-            conn,
-            reserved.attempt.id,
-            sandbox_result,
-            actor=actor,
+    try:
+        with transaction(pool) as conn:
+            return finalize_attempt(
+                conn,
+                reserved.attempt.id,
+                sandbox_result,
+                actor=actor,
+            )
+    except Exception:
+        fallback_result = SandboxResult(
+            outcome="error",
+            tests_total=0,
+            tests_passed=0,
+            error_category="InternalError",
+            diagnostic_output="Falha interna ao registrar o resultado da tentativa.",
         )
+        with transaction(pool) as conn:
+            return finalize_attempt(
+                conn,
+                reserved.attempt.id,
+                fallback_result,
+                actor=actor,
+            )
 
 
 def recover_stale_attempts(
