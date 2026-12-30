@@ -19,6 +19,7 @@ from unicode.models.attempt import (
 )
 from unicode.models.sandbox import SandboxResult
 from unicode.sandbox.runner import DockerSandboxRunner, SandboxRunner
+from unicode.services.questions import read_question_timeout
 
 _MAX_ATTEMPTS = 3
 
@@ -318,18 +319,30 @@ def submit_solution(
 ) -> SubmissionResult:
     """Orchestrate Phase A, Phase B (sandbox outside DB tx), and Phase C (finalize)."""
     q_dir = questions_dir if questions_dir is not None else get_settings().questions_dir
-    test_eval_path = q_dir / unit_code / question_slug / "test_eval.py"
+    question_dir = q_dir / unit_code / question_slug
+    test_eval_path = question_dir / "test_eval.py"
     if not test_eval_path.exists() or not test_eval_path.is_file():
         raise QuestionTestNotFoundError(
             f"arquivo de avaliação não encontrado para '{unit_code}/{question_slug}'"
         )
+
+    try:
+        question_timeout = read_question_timeout(question_dir)
+    except ValueError as exc:
+        raise SubmissionError(
+            f"configuração inválida para '{unit_code}/{question_slug}': {exc}"
+        ) from exc
 
     with transaction(pool) as conn:
         reserved = reserve_attempt(conn, registration, unit_code, question_slug, code)
 
     active_runner: SandboxRunner = runner if runner is not None else DockerSandboxRunner()
     try:
-        sandbox_result = active_runner.run(code, test_eval_path)
+        sandbox_result = active_runner.run(
+            code,
+            test_eval_path,
+            timeout_seconds=question_timeout,
+        )
     except Exception as exc:
         sandbox_result = SandboxResult(
             outcome="error",

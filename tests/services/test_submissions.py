@@ -203,9 +203,17 @@ class FakeRunner:
     def __init__(self, results: list[SandboxResult] | Exception) -> None:
         self._results = results
         self.calls: list[tuple[str, Path]] = []
+        self.timeouts: list[int | None] = []
 
-    def run(self, code: str, test_eval_path: Path) -> SandboxResult:
+    def run(
+        self,
+        code: str,
+        test_eval_path: Path,
+        *,
+        timeout_seconds: int | None = None,
+    ) -> SandboxResult:
         self.calls.append((code, test_eval_path))
+        self.timeouts.append(timeout_seconds)
         if isinstance(self._results, Exception):
             raise self._results
         return self._results.pop(0)
@@ -400,6 +408,82 @@ def test_offline_submit_solution_orchestrator_handles_runner_crash(
             questions_dir=ROOT / "questions",
             runner=runner,
         )
+
+
+def test_offline_submit_solution_forwards_question_timeout_and_rejects_bad_yaml_before_reserve(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn = FakeSubmissionConn()
+    db_conn: DictConnection = conn  # type: ignore[assignment]
+
+    @contextmanager
+    def fake_tx(_pool: Any = None) -> Iterator[DictConnection]:
+        yield db_conn
+
+    monkeypatch.setattr("unicode.services.submissions.transaction", fake_tx)
+
+    q_dir = tmp_path / "unit-01" / "soma-dois-numeros"
+    q_dir.mkdir(parents=True)
+    (q_dir / "test_eval.py").write_text(
+        "def test_ok() -> None:\n    assert True\n",
+        encoding="utf-8",
+    )
+
+    # 1. Invalid question.yaml must fail BEFORE reserve_attempt (0 attempts consumed)
+    (q_dir / "question.yaml").write_text(
+        "title: Soma\ntimeout_seconds: 0\n",
+        encoding="utf-8",
+    )
+    runner = FakeRunner(
+        [
+            SandboxResult(outcome="failed", tests_total=1, tests_passed=0),
+            SandboxResult(outcome="passed", tests_total=1, tests_passed=1),
+        ]
+    )
+    with pytest.raises(SubmissionError, match="timeout_seconds"):
+        submit_solution(
+            "2026001",
+            "unit-01",
+            "soma-dois-numeros",
+            "def soma(a, b): return a + b\n",
+            questions_dir=tmp_path,
+            runner=runner,
+        )
+    assert len(conn.attempts) == 0
+    assert runner.timeouts == []
+
+    # 2. Explicit per-question timeout_seconds is forwarded to runner.run
+    (q_dir / "question.yaml").write_text(
+        "title: Soma\nactive: true\ntimeout_seconds: 18\n",
+        encoding="utf-8",
+    )
+    res_custom = submit_solution(
+        "2026001",
+        "unit-01",
+        "soma-dois-numeros",
+        "def soma(a, b): return 0\n",
+        questions_dir=tmp_path,
+        runner=runner,
+    )
+    assert res_custom.feedback.status == "failed"
+    assert runner.timeouts == [18]
+
+    # 3. Omitted timeout_seconds forwards None (runner falls back to Settings default 10s)
+    (q_dir / "question.yaml").write_text(
+        "title: Soma\nactive: true\n",
+        encoding="utf-8",
+    )
+    res_default = submit_solution(
+        "2026001",
+        "unit-01",
+        "soma-dois-numeros",
+        "def soma(a, b): return a + b\n",
+        questions_dir=tmp_path,
+        runner=runner,
+    )
+    assert res_default.feedback.status == "passed"
+    assert runner.timeouts == [18, None]
 
 
 def _seed_db_student_and_unit(conn: DictConnection) -> None:
