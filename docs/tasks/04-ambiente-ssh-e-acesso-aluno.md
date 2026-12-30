@@ -5,7 +5,7 @@
 
 ---
 
-## [ ] DEF-005 · Falha na construção da imagem Docker do ambiente de sessão SSH do aluno
+## [x] DEF-005 · Falha na construção da imagem Docker do ambiente de sessão SSH do aluno
 
 - **Tipo / Severidade:** Defeito · Crítica
 - **Contexto:** Construção da imagem de container `unicode-aluno-shell` destinada a isolar cada sessão SSH de aluno.
@@ -16,7 +16,7 @@
 
 ---
 
-## [ ] DEF-004 · Ausência de bloqueio explícito para matrícula trancada e falta do perfil correspondente nos dados iniciais
+## [x] DEF-004 · Ausência de bloqueio explícito para matrícula trancada e falta do perfil correspondente nos dados iniciais
 
 - **Tipo / Severidade:** Defeito · Média
 - **Contexto:** Autenticação do aluno (`unicode-login`) e carga inicial de dados de teste para validação de matrículas ativas versus trancadas.
