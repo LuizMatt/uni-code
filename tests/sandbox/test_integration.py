@@ -205,3 +205,108 @@ def test_def006_student_cannot_forge_report_or_pass_via_os_exit_zero(
     res_call = runner.run(forge_in_call, test_eval)
     assert res_call.outcome == "failed"
     assert res_call.tests_passed == 0
+
+
+@pytest.mark.docker
+def test_def001_default_10s_timeout_passes_9s_sleep_and_respects_question_override(
+    sandbox_image: str,
+) -> None:
+    settings = Settings(_env_file=None, sandbox_image=sandbox_image)
+    assert settings.sandbox_timeout_seconds == 10
+    assert settings.sandbox_cpus == 1.0
+
+    runner = DockerSandboxRunner(settings=settings)
+    test_eval = ROOT / "questions" / "unit-01" / "soma-dois-numeros" / "test_eval.py"
+
+    slow_valid_code = (
+        "import time\n"
+        "time.sleep(9)\n"
+        "def soma(a: int, b: int) -> int:\n"
+        "    return a + b\n"
+    )
+    ok_res = runner.run(slow_valid_code, test_eval)
+    assert ok_res.outcome == "passed"
+    assert ok_res.tests_passed == 3
+
+    override_res = runner.run(slow_valid_code, test_eval, timeout_seconds=2)
+    assert override_res.outcome == "timeout"
+    assert override_res.error_category == "TimeoutError"
+
+
+@pytest.mark.docker
+def test_def008_shm_write_capped_and_massive_stdout_truncated(
+    sandbox_image: str,
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        sandbox_image=sandbox_image,
+        sandbox_timeout_seconds=5,
+        sandbox_memory_mb=256,
+    )
+    runner = DockerSandboxRunner(settings=settings)
+    test_eval = ROOT / "questions" / "unit-01" / "soma-dois-numeros" / "test_eval.py"
+
+    abuse_code = (
+        "import sys\n"
+        "from pathlib import Path\n\n"
+        "tmp_blocked = False\n"
+        "try:\n"
+        "    Path('/tmp/big.bin').write_bytes(b'T' * (20 * 1024 * 1024))\n"
+        "except OSError:\n"
+        "    tmp_blocked = True\n\n"
+        "shm_blocked = False\n"
+        "try:\n"
+        "    Path('/dev/shm/big.bin').write_bytes(b'S' * (20 * 1024 * 1024))\n"
+        "except OSError:\n"
+        "    shm_blocked = True\n\n"
+        "for _ in range(10):\n"
+        "    sys.stdout.write('A' * (1024 * 1024))\n"
+        "sys.stdout.flush()\n\n"
+        "def soma(a: int, b: int) -> int:\n"
+        "    if not tmp_blocked:\n"
+        "        raise RuntimeError('TMP_NOT_CAPPED')\n"
+        "    if not shm_blocked:\n"
+        "        raise RuntimeError('SHM_NOT_CAPPED')\n"
+        "    raise ValueError('erro intencional apos 10MB')\n"
+    )
+    res = runner.run(abuse_code, test_eval)
+    assert res.outcome == "failed"
+    assert "TMP_NOT_CAPPED" not in res.diagnostic_output
+    assert "SHM_NOT_CAPPED" not in res.diagnostic_output
+    assert len(res.diagnostic_output) <= 65_536
+    assert res.diagnostic_output.endswith("\n... [saída truncada]")
+
+
+@pytest.mark.docker
+def test_mel001_printed_memory_error_is_not_oom_while_real_memory_limit_is_oom(
+    sandbox_image: str,
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        sandbox_image=sandbox_image,
+        sandbox_timeout_seconds=5,
+        sandbox_memory_mb=128,
+    )
+    runner = DockerSandboxRunner(settings=settings)
+    test_eval = ROOT / "questions" / "unit-01" / "soma-dois-numeros" / "test_eval.py"
+
+    fake_oom_code = (
+        "import sys\n"
+        "print('MemoryError')\n"
+        "sys.stderr.write('MemoryError\\n')\n"
+        "sys.stdout.flush()\n"
+        "sys.stderr.flush()\n"
+        "raise RuntimeError('falha comum sem estourar RAM')\n"
+    )
+    fake_res = runner.run(fake_oom_code, test_eval)
+    assert fake_res.outcome == "error"
+    assert fake_res.error_category != "MemoryError"
+
+    real_oom_code = (
+        "_chunks = [bytearray(4 * 1024 * 1024) for _ in range(64)]\n"
+        "def soma(a: int, b: int) -> int:\n"
+        "    return a + b\n"
+    )
+    real_res = runner.run(real_oom_code, test_eval)
+    assert real_res.outcome == "oom"
+    assert real_res.error_category == "MemoryError"

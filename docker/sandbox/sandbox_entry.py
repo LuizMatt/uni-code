@@ -15,7 +15,7 @@ STUDENT_UID = 65534
 STUDENT_GID = 65534
 
 SANDBOX_LIB_DIR = "/usr/local/lib/unicode-sandbox"
-MAX_STREAM_CHARS = 262_144
+MAX_STREAM_CHARS = 65_536
 MAX_RESULT_CHARS = 16 * 1024 * 1024
 
 
@@ -241,7 +241,7 @@ def main() -> None:
     try:
         worker_exit_code = worker_proc.wait(timeout=0.5)
     except subprocess.TimeoutExpired:
-        worker_exit_code = -9
+        worker_exit_code = -1
 
     for reader in readers:
         reader.join(timeout=0.5)

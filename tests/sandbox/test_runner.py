@@ -39,6 +39,7 @@ def test_build_docker_run_cmd_includes_multi_uid_hardening_flags() -> None:
     assert "--memory" in cmd and cmd[cmd.index("--memory") + 1] == "128m"
     assert "--memory-swap" in cmd and cmd[cmd.index("--memory-swap") + 1] == "128m"
     assert "--cpus" in cmd and cmd[cmd.index("--cpus") + 1] == "0.5"
+    assert "--shm-size" in cmd and cmd[cmd.index("--shm-size") + 1] == "4m"
     assert "-v" not in cmd
     tmpfs_values = [cmd[i + 1] for i, token in enumerate(cmd) if token == "--tmpfs"]
     assert any(v.startswith("/run/eval:") and "uid=10001,gid=10001" in v for v in tmpfs_values)
@@ -431,3 +432,163 @@ def test_run_in_sandbox_sends_payload_via_stdin_without_host_bind_mount(
     sent_payload = json.loads(captured_inputs[0])
     assert "def ok()" in sent_payload["solution_code"]
     assert "def test_ok()" in sent_payload["test_eval_code"]
+
+
+def test_run_in_sandbox_honors_per_question_timeout_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_eval = tmp_path / "test_eval.py"
+    test_eval.write_text("def test_ok() -> None:\n    assert True\n", encoding="utf-8")
+
+    envelope = {
+        "timed_out": False,
+        "exit_code": 0,
+        "worker_exit_code": 0,
+        "stdout": "1 passed",
+        "stderr": "",
+        "report": {
+            "collectors": [{"nodeid": "test_eval.py", "outcome": "passed"}],
+            "tests": [{"nodeid": "test_eval.py::test_ok", "outcome": "passed"}],
+        },
+    }
+    captured_payloads: list[dict[str, Any]] = []
+    captured_host_timeouts: list[float] = []
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:3] == ["docker", "run", "-i"]:
+            captured_payloads.append(json.loads(str(kwargs["input"])))
+            captured_host_timeouts.append(float(kwargs["timeout"]))
+            return subprocess.CompletedProcess(
+                args=cmd, returncode=0, stdout=json.dumps(envelope), stderr=""
+            )
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="false\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    runner = DockerSandboxRunner(settings=Settings(sandbox_timeout_seconds=10))
+    res = runner.run("def ok() -> int:\n    return 1\n", test_eval, timeout_seconds=14)
+    assert res.outcome == "passed"
+    assert captured_payloads[0]["timeout_seconds"] == 14
+    assert captured_host_timeouts[0] == 17.0
+
+    with pytest.raises(ValueError, match="timeout_seconds"):
+        runner.run("def ok() -> int:\n    return 1\n", test_eval, timeout_seconds=0)
+
+
+def test_parse_container_execution_truncates_massive_diagnostic_output() -> None:
+    huge_stdout = "X" * 300_000
+    envelope = {
+        "timed_out": False,
+        "exit_code": 1,
+        "worker_exit_code": 0,
+        "stdout": huge_stdout,
+        "stderr": "",
+        "report": {
+            "collectors": [{"nodeid": "test_eval.py", "outcome": "passed"}],
+            "tests": [
+                {
+                    "nodeid": "test_eval.py::test_ok",
+                    "outcome": "failed",
+                    "call": {"longrepr": "AssertionError: falhou"},
+                }
+            ],
+        },
+    }
+    res = _parse_container_execution(
+        returncode=1,
+        stdout=json.dumps(envelope),
+        stderr="",
+        expected_test_names={"test_ok"},
+    )
+    assert res.outcome == "failed"
+    assert len(res.diagnostic_output) == 65_536
+    assert res.diagnostic_output.startswith("passed=0/1\n\n[test_ok]\nAssertionError: falhou")
+    assert res.diagnostic_output.endswith("\n... [saída truncada]")
+
+
+def test_mel001_printing_memory_error_does_not_classify_as_oom() -> None:
+    # Case 1: Non-JSON / crashed output containing literal "MemoryError" without OOM signal
+    res_raw = _parse_container_execution(
+        returncode=1,
+        stdout="MemoryError impresso pelo aluno",
+        stderr="",
+        oom_killed=False,
+    )
+    assert res_raw.outcome == "error"
+    assert res_raw.error_category == "SandboxError"
+
+    # Case 2: Non-zero exit without pytest report, printing "MemoryError"
+    env_no_report = {
+        "timed_out": False,
+        "exit_code": 1,
+        "worker_exit_code": 1,
+        "stdout": "MemoryError",
+        "stderr": "MemoryError fake",
+        "report": None,
+    }
+    res_no_report = _parse_container_execution(
+        returncode=0,
+        stdout=json.dumps(env_no_report),
+        stderr="",
+        oom_killed=False,
+    )
+    assert res_no_report.outcome == "error"
+    assert res_no_report.error_category == "ExecutionError"
+
+    # Case 3: Collection error where student printed "MemoryError" and raised RuntimeError
+    env_collector = {
+        "timed_out": False,
+        "exit_code": 2,
+        "worker_exit_code": 0,
+        "stdout": "MemoryError",
+        "stderr": "",
+        "report": {
+            "collectors": [
+                {
+                    "nodeid": "test_eval.py",
+                    "outcome": "failed",
+                    "longrepr": "RuntimeError: falha comum apos print MemoryError",
+                }
+            ],
+            "tests": [],
+        },
+    }
+    res_collector = _parse_container_execution(
+        returncode=0,
+        stdout=json.dumps(env_collector),
+        stderr="",
+        oom_killed=False,
+    )
+    assert res_collector.outcome == "error"
+    assert res_collector.error_category == "CollectionError"
+
+
+def test_run_in_sandbox_detects_oom_via_docker_inspect_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_eval = tmp_path / "test_eval.py"
+    test_eval.write_text("def test_ok() -> None:\n    assert True\n", encoding="utf-8")
+
+    envelope = {
+        "timed_out": False,
+        "exit_code": 1,
+        "worker_exit_code": 1,
+        "stdout": "",
+        "stderr": "",
+        "report": None,
+    }
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:3] == ["docker", "run", "-i"]:
+            return subprocess.CompletedProcess(
+                args=cmd, returncode=0, stdout=json.dumps(envelope), stderr=""
+            )
+        if cmd[:2] == ["docker", "inspect"]:
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="true\n", stderr="")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    res = run_in_sandbox("x = 1\n", test_eval, settings=Settings())
+    assert res.outcome == "oom"
+    assert res.error_category == "MemoryError"
