@@ -5,7 +5,7 @@
 
 ---
 
-## [ ] DEF-007 · Submissão que imprime caractere nulo (`\x00`) trava permanentemente novas tentativas na questão
+## [x] DEF-007 · Submissão que imprime caractere nulo (`\x00`) trava permanentemente novas tentativas na questão
 
 - **Tipo / Severidade:** Defeito · Crítica
 - **Contexto:** Envio e finalização de tentativa de código via `unicode submit` em uma questão pendente.
@@ -18,7 +18,7 @@
 
 ---
 
-## [ ] DEF-014 · Conexões TCP incompletas ficam abertas indefinidamente e validação consulta o disco antes de validar a questão
+## [x] DEF-014 · Conexões TCP incompletas ficam abertas indefinidamente e validação consulta o disco antes de validar a questão
 
 - **Tipo / Severidade:** Defeito · Média
 - **Contexto:** Comunicação de rede com o serviço local de processamento de submissões.

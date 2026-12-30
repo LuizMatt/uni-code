@@ -20,6 +20,8 @@ from unicode.services.submissions import (
     AssignmentNotFoundError,
     AttemptInProgressError,
     EmptySubmissionError,
+    InvalidIdentifierError,
+    InvalidSubmissionCodeError,
     MaxAttemptsReachedError,
     QuestionTestNotFoundError,
     SubmissionError,
@@ -28,6 +30,7 @@ from unicode.services.submissions import (
     recover_stale_attempts,
     reserve_attempt,
     submit_solution,
+    verify_assignment_eligibility,
 )
 
 
@@ -78,6 +81,22 @@ class FakeSubmissionConn:
             "FROM assignments a" in norm
             and "WHERE a.student_registration = %s AND u.code = %s AND q.slug = %s" in norm
             and "FOR UPDATE OF a" in norm
+        ):
+            reg, u_code, q_slug = str(params[0]), str(params[1]), str(params[2])
+            for a in self.assignments.values():
+                if (
+                    a["student_registration"] == reg
+                    and a["unit_code"] == u_code
+                    and a["question_slug"] == q_slug
+                    and a["state"] != "replaced"
+                ):
+                    return FakeCursor(fetchone_val=dict(a))
+            return FakeCursor(fetchone_val=None)
+
+        # Eligibility pre-check without FOR UPDATE OF a
+        if (
+            "FROM assignments a" in norm
+            and "WHERE a.student_registration = %s AND u.code = %s AND q.slug = %s" in norm
         ):
             reg, u_code, q_slug = str(params[0]), str(params[1]), str(params[2])
             for a in self.assignments.values():
@@ -374,6 +393,7 @@ def test_offline_recover_stale_attempts_and_third_attempt_exhaustion() -> None:
 
 
 def test_offline_submit_solution_orchestrator_handles_runner_crash(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     conn = FakeSubmissionConn()
@@ -399,7 +419,7 @@ def test_offline_submit_solution_orchestrator_handles_runner_crash(
     assert result.feedback.error_category == "SandboxError"
     assert result.feedback.attempts_remaining == 2
 
-    with pytest.raises(QuestionTestNotFoundError):
+    with pytest.raises(AssignmentNotFoundError):
         submit_solution(
             "2026001",
             "unit-01",
@@ -408,6 +428,208 @@ def test_offline_submit_solution_orchestrator_handles_runner_crash(
             questions_dir=ROOT / "questions",
             runner=runner,
         )
+
+    with pytest.raises(QuestionTestNotFoundError):
+        submit_solution(
+            "2026001",
+            "unit-01",
+            "soma-dois-numeros",
+            "x = 1",
+            questions_dir=tmp_path,
+            runner=runner,
+        )
+
+
+def test_offline_null_byte_in_code_is_rejected_without_consuming_attempt(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn = FakeSubmissionConn()
+    db_conn: DictConnection = conn  # type: ignore[assignment]
+
+    @contextmanager
+    def fake_tx(_pool: Any = None) -> Iterator[DictConnection]:
+        yield db_conn
+
+    monkeypatch.setattr("unicode.services.submissions.transaction", fake_tx)
+
+    q_dir = tmp_path / "unit-01" / "soma-dois-numeros"
+    q_dir.mkdir(parents=True)
+    (q_dir / "test_eval.py").write_text(
+        "def test_ok() -> None:\n    assert True\n", encoding="utf-8"
+    )
+
+    runner = FakeRunner([])
+
+    with pytest.raises(InvalidSubmissionCodeError):
+        reserve_attempt(
+            db_conn, "2026001", "unit-01", "soma-dois-numeros", "x = '\x00'"
+        )
+
+    with pytest.raises(InvalidSubmissionCodeError):
+        submit_solution(
+            "2026001",
+            "unit-01",
+            "soma-dois-numeros",
+            "x = '\x00'",
+            questions_dir=tmp_path,
+            runner=runner,
+        )
+
+    assert len(conn.attempts) == 0
+    assert len(runner.calls) == 0
+
+
+def test_offline_finalize_attempt_sanitizes_null_bytes() -> None:
+    conn = FakeSubmissionConn()
+    db_conn: DictConnection = conn  # type: ignore[assignment]
+
+    r1 = reserve_attempt(db_conn, "2026001", "unit-01", "soma-dois-numeros", "x = 1")
+    sub1 = finalize_attempt(
+        db_conn,
+        r1.attempt.id,
+        SandboxResult(
+            outcome="failed",
+            tests_total=2,
+            tests_passed=1,
+            first_failed_test="test_\x00_bad",
+            diagnostic_output="out\x00line",
+        ),
+    )
+    assert sub1.attempt.output == "out\ufffdline"
+    assert sub1.feedback.first_failed_test == "test_\ufffd_bad"
+
+    r2 = reserve_attempt(db_conn, "2026001", "unit-01", "soma-dois-numeros", "x = 2")
+    sub2 = finalize_attempt(
+        db_conn,
+        r2.attempt.id,
+        SandboxResult(
+            outcome="error",
+            tests_total=0,
+            tests_passed=0,
+            error_category="Err\x00Cat",
+            diagnostic_output="err\x00msg",
+        ),
+    )
+    assert sub2.attempt.output == "err\ufffdmsg"
+    assert sub2.feedback.error_category == "Err\ufffdCat"
+
+
+def test_offline_submit_solution_phase_c_fallback_prevents_stuck_running(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn = FakeSubmissionConn()
+    db_conn: DictConnection = conn  # type: ignore[assignment]
+
+    @contextmanager
+    def fake_tx(_pool: Any = None) -> Iterator[DictConnection]:
+        yield db_conn
+
+    monkeypatch.setattr("unicode.services.submissions.transaction", fake_tx)
+
+    q_dir = tmp_path / "unit-01" / "soma-dois-numeros"
+    q_dir.mkdir(parents=True)
+    (q_dir / "test_eval.py").write_text(
+        "def test_ok() -> None:\n    assert True\n", encoding="utf-8"
+    )
+
+    real_finalize = finalize_attempt
+    calls = 0
+
+    def flaky_finalize(*args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("boom in phase C")
+        return real_finalize(*args, **kwargs)
+
+    monkeypatch.setattr("unicode.services.submissions.finalize_attempt", flaky_finalize)
+
+    runner = FakeRunner([SandboxResult(outcome="passed", tests_total=1, tests_passed=1)])
+    result = submit_solution(
+        "2026001",
+        "unit-01",
+        "soma-dois-numeros",
+        "def soma(a, b): return a + b\n",
+        questions_dir=tmp_path,
+        runner=runner,
+    )
+
+    assert calls == 2
+    assert result.attempt.status == "error"
+    assert result.feedback.error_category == "InternalError"
+    assert conn.attempts[result.attempt.id]["status"] == "error"
+
+
+def test_offline_submit_solution_validates_identifiers_and_eligibility_before_disk(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn = FakeSubmissionConn()
+    db_conn: DictConnection = conn  # type: ignore[assignment]
+
+    @contextmanager
+    def fake_tx(_pool: Any = None) -> Iterator[DictConnection]:
+        yield db_conn
+
+    monkeypatch.setattr("unicode.services.submissions.transaction", fake_tx)
+
+    disk_checks: list[str] = []
+    orig_exists = Path.exists
+    orig_is_file = Path.is_file
+
+    def spy_exists(self: Path) -> bool:
+        disk_checks.append(f"exists:{self}")
+        return orig_exists(self)
+
+    def spy_is_file(self: Path) -> bool:
+        disk_checks.append(f"is_file:{self}")
+        return orig_is_file(self)
+
+    monkeypatch.setattr(Path, "exists", spy_exists)
+    monkeypatch.setattr(Path, "is_file", spy_is_file)
+
+    runner = FakeRunner([])
+
+    with pytest.raises(InvalidIdentifierError):
+        submit_solution(
+            "2026001",
+            "../etc",
+            "soma-dois-numeros",
+            "x = 1",
+            questions_dir=tmp_path,
+            runner=runner,
+        )
+
+    with pytest.raises(InvalidIdentifierError):
+        submit_solution(
+            "2026001",
+            "unit-01",
+            "../other",
+            "x = 1",
+            questions_dir=tmp_path,
+            runner=runner,
+        )
+
+    with pytest.raises(AssignmentNotFoundError):
+        submit_solution(
+            "2026001",
+            "unit-01",
+            "nao-sorteada",
+            "x = 1",
+            questions_dir=tmp_path,
+            runner=runner,
+        )
+
+    assert disk_checks == []
+    assert len(conn.attempts) == 0
+    assert len(runner.calls) == 0
+
+    assignment = verify_assignment_eligibility(
+        db_conn, "2026001", "unit-01", "soma-dois-numeros"
+    )
+    assert assignment.question_slug == "soma-dois-numeros"
 
 
 def test_offline_submit_solution_forwards_question_timeout_and_rejects_bad_yaml_before_reserve(
@@ -617,6 +839,54 @@ def test_db_concurrent_submissions_and_reset_during_phase_b(migrated_db: None) -
                 assert res.attempt.status == "passed"
                 assert res.assignment.state == "replaced"
                 assert res.assignment.points == Decimal("0.0")
+    finally:
+        with psycopg.connect(TEST_OWNER_URL, row_factory=dict_row) as owner:
+            with owner.transaction():
+                owner.execute("DELETE FROM audit_log")
+                owner.execute("DELETE FROM attempts")
+                owner.execute("DELETE FROM assignments")
+                owner.execute("DELETE FROM questions")
+                owner.execute("DELETE FROM units")
+                owner.execute("DELETE FROM students")
+
+
+@pytest.mark.db
+def test_db_null_byte_output_does_not_lock_next_attempt(migrated_db: None) -> None:
+    try:
+        with psycopg.connect(TEST_DAEMON_URL, row_factory=dict_row) as conn:
+            with conn.transaction():
+                _seed_db_student_and_unit(conn)
+                draw = draw_assignments(conn, "2026001", "unit-01")
+                target_slug = draw.assignments[0].question_slug
+
+                r1 = reserve_attempt(conn, "2026001", "unit-01", target_slug, "x = 1")
+                sub1 = finalize_attempt(
+                    conn,
+                    r1.attempt.id,
+                    SandboxResult(
+                        outcome="error",
+                        tests_total=0,
+                        tests_passed=0,
+                        error_category="SyntaxError",
+                        diagnostic_output="stdout: \x00 fim",
+                    ),
+                )
+                assert sub1.attempt.status == "error"
+                assert sub1.attempt.output == "stdout: \ufffd fim"
+
+                r2 = reserve_attempt(conn, "2026001", "unit-01", target_slug, "x = 2")
+                sub2 = finalize_attempt(
+                    conn,
+                    r2.attempt.id,
+                    SandboxResult(
+                        outcome="passed",
+                        tests_total=3,
+                        tests_passed=3,
+                        diagnostic_output="3 passed",
+                    ),
+                )
+                assert sub2.attempt.status == "passed"
+                assert sub2.assignment.state == "passed"
     finally:
         with psycopg.connect(TEST_OWNER_URL, row_factory=dict_row) as owner:
             with owner.transaction():

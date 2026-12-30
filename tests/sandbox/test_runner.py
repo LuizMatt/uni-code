@@ -592,3 +592,36 @@ def test_run_in_sandbox_detects_oom_via_docker_inspect_state(
     res = run_in_sandbox("x = 1\n", test_eval, settings=Settings())
     assert res.outcome == "oom"
     assert res.error_category == "MemoryError"
+
+
+def test_parse_container_execution_sanitizes_null_bytes() -> None:
+    payload = {
+        "timed_out": False,
+        "exit_code": 1,
+        "worker_exit_code": 1,
+        "stdout": "antes\x00depois",
+        "stderr": "err\x00msg",
+        "report": {
+            "collectors": [],
+            "tests": [
+                {
+                    "nodeid": "test_eval.py::test_caso\x00nulo",
+                    "outcome": "failed",
+                    "call": {"longrepr": "assert 'a\x00b' == 'ab'"},
+                }
+            ],
+        },
+    }
+    res = _parse_container_execution(
+        returncode=0,
+        stdout=json.dumps(payload),
+        stderr="",
+        expected_test_names=None,
+    )
+    assert res.outcome == "failed"
+    assert "\x00" not in res.diagnostic_output
+    assert "antes\ufffddepois" in res.diagnostic_output
+    assert "err\ufffdmsg" in res.diagnostic_output
+    assert "assert 'a\ufffdb' == 'ab'" in res.diagnostic_output
+    assert res.first_failed_test is not None
+    assert "\x00" not in res.first_failed_test

@@ -323,6 +323,130 @@ def test_daemon_server_and_client_offline(
         server.server_close()
 
 
+def test_dispatch_request_rejects_traversal_identifiers_before_db_or_disk(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import unicode.daemon.server as srv_mod
+
+    now = datetime.now(UTC)
+    fake_conn = object()
+
+    @contextmanager
+    def fake_tx(_pool: Any = None) -> Iterator[Any]:
+        yield fake_conn
+
+    def fake_auth(_conn: Any, _token: str) -> Session:
+        return Session(
+            student_registration="2026001",
+            created_at=now,
+            expires_at=now + timedelta(hours=4),
+        )
+
+    def fail_if_called(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("service function should not be called for invalid identifiers")
+
+    monkeypatch.setattr(srv_mod, "transaction", fake_tx)
+    monkeypatch.setattr(srv_mod, "authenticate_session", fake_auth)
+    monkeypatch.setattr(srv_mod, "draw_assignments", fail_if_called)
+    monkeypatch.setattr(srv_mod, "get_student_status", fail_if_called)
+    monkeypatch.setattr(srv_mod, "resolve_student_question_unit", fail_if_called)
+    monkeypatch.setattr(srv_mod, "submit_solution", fail_if_called)
+
+    settings = Settings(
+        questions_dir=ROOT / "questions",
+        workspaces_dir=tmp_path / "workspaces",
+    )
+
+    start_resp = dispatch_request(
+        encode_request(
+            DaemonRequest(token="tok", action="start", payload={"unit_code": "../unit-01"})
+        ),
+        settings=settings,
+    )
+    assert start_resp.ok is False
+    assert start_resp.error is not None
+    assert start_resp.error.code == "invalid_request"
+
+    status_resp = dispatch_request(
+        encode_request(
+            DaemonRequest(token="tok", action="status", payload={"unit_code": "unit-01/.."})
+        ),
+        settings=settings,
+    )
+    assert status_resp.ok is False
+    assert status_resp.error is not None
+    assert status_resp.error.code == "invalid_request"
+
+    submit_resp = dispatch_request(
+        encode_request(
+            DaemonRequest(
+                token="tok",
+                action="submit",
+                payload={
+                    "unit_code": "../../etc",
+                    "question_slug": "../passwd",
+                    "code": "print(1)\n",
+                },
+            )
+        ),
+        settings=settings,
+    )
+    assert submit_resp.ok is False
+    assert submit_resp.error is not None
+    assert submit_resp.error.code == "invalid_request"
+
+    submit_unit_resp = dispatch_request(
+        encode_request(
+            DaemonRequest(
+                token="tok",
+                action="submit",
+                payload={
+                    "unit_code": "../../etc",
+                    "question_slug": "soma-dois-numeros",
+                    "code": "print(1)\n",
+                },
+            )
+        ),
+        settings=settings,
+    )
+    assert submit_unit_resp.ok is False
+    assert submit_unit_resp.error is not None
+    assert submit_unit_resp.error.code == "invalid_request"
+
+
+def test_daemon_server_closes_incomplete_idle_tcp_connection(tmp_path: Path) -> None:
+    settings = Settings(
+        questions_dir=ROOT / "questions",
+        workspaces_dir=tmp_path / "workspaces",
+    )
+    server = create_daemon_server(
+        "tcp://127.0.0.1:0",
+        settings=settings,
+        request_timeout=0.3,
+    )
+    srv_addr = server.server_address
+    assert isinstance(srv_addr, tuple)
+    host, port = str(srv_addr[0]), int(srv_addr[1])
+
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        try:
+            sock = socket.create_connection((host, port), timeout=1.0)
+        except PermissionError:
+            pytest.skip("loopback socket connections are blocked in this environment")
+
+        with sock:
+            sock.sendall(b'{"token": "tok", "action": "status"')
+            sock.settimeout(2.0)
+            chunk = sock.recv(1024)
+            assert chunk == b""
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 @pytest.fixture
 def clean_daemon_pool(
     migrated_db: None,
