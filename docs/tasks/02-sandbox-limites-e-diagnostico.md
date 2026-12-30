@@ -5,7 +5,7 @@
 
 ---
 
-## [ ] DEF-001 · Tempo limite e alocação de CPU da sandbox abaixo dos valores especificados
+## [x] DEF-001 · Tempo limite e alocação de CPU da sandbox abaixo dos valores especificados
 
 - **Tipo / Severidade:** Defeito · Alta
 - **Contexto:** Avaliação de submissões na sandbox frente aos limites especificados para as questões (`10 s` de tempo máximo e `1 vCPU`).
@@ -18,7 +18,7 @@
 
 ---
 
-## [ ] DEF-008 · Saída massiva da submissão armazenada sem truncamento e escrita excessiva em `/dev/shm`
+## [x] DEF-008 · Saída massiva da submissão armazenada sem truncamento e escrita excessiva em `/dev/shm`
 
 - **Tipo / Severidade:** Defeito · Alta
 - **Contexto:** Contenção de consumo de disco/memória e volume de saída gerada por código submetido pelo aluno durante a execução na sandbox.
@@ -31,7 +31,7 @@
 
 ---
 
-## [ ] MEL-001 · Classificação de erro de memória (OOM) baseada em texto impresso na saída
+## [x] MEL-001 · Classificação de erro de memória (OOM) baseada em texto impresso na saída
 
 - **Tipo / Severidade:** Melhoria · Baixa
 - **Contexto:** Identificação do motivo de falha quando uma submissão estoura o limite de memória RAM da sandbox versus quando apenas imprime mensagens de erro comuns.
