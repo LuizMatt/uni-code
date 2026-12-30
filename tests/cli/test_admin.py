@@ -25,7 +25,9 @@ def clean_cli_db(
     finally:
         close_pool()
         with psycopg.connect(TEST_OWNER_URL) as conn:
-            conn.execute("DELETE FROM students WHERE registration IN ('00555', '00777')")
+            conn.execute(
+                "DELETE FROM students WHERE registration IN ('00555', '00777', '202601099')"
+            )
             conn.execute("DELETE FROM audit_log WHERE actor = 'admin'")
 
 
@@ -34,6 +36,7 @@ def test_cli_help() -> None:
     assert res.exit_code == 0
     assert "import-alunos" in res.stdout
     assert "list-alunos" in res.stdout
+    assert "set-status" in res.stdout
 
 
 def test_cli_import_file_not_found() -> None:
@@ -88,3 +91,40 @@ def test_cli_import_with_partial_errors(tmp_path: Path, clean_cli_db: None) -> N
     assert "criados:     1" in res.stdout
     assert "rejeitados:  1" in res.stdout
     assert "email inválido" in res.stdout
+
+
+def test_cli_list_alunos_invalid_status_option() -> None:
+    for bad_status in ("invalido", "", "   "):
+        res = runner.invoke(app, ["list-alunos", "--status", bad_status])
+        assert res.exit_code == 1
+        assert "situação inválida" in res.output
+
+
+def test_cli_set_status_invalid_value() -> None:
+    for bad_status in ("banido", "", "   "):
+        res = runner.invoke(app, ["set-status", "202601099", bad_status])
+        assert res.exit_code == 1
+        assert "situação inválida" in res.output
+
+
+@pytest.mark.db
+def test_cli_set_status_and_filter_by_status(tmp_path: Path, clean_cli_db: None) -> None:
+    csv_file = tmp_path / "marcos.csv"
+    csv_file.write_text(
+        "email,matricula,nome,turma\nmarcos.lima@aluno.dev,202601099,Marcos Lima,TURMA-B\n",
+        encoding="utf-8",
+    )
+    assert runner.invoke(app, ["import-alunos", str(csv_file)]).exit_code == 0
+
+    res_lock = runner.invoke(app, ["set-status", "202601099", "trancada"])
+    assert res_lock.exit_code == 0
+    assert "202601099" in res_lock.stdout
+    assert "trancada" in res_lock.stdout
+
+    res_locked_list = runner.invoke(app, ["list-alunos", "--status", "trancada"])
+    assert res_locked_list.exit_code == 0
+    assert "202601099" in res_locked_list.stdout
+
+    res_active_list = runner.invoke(app, ["list-alunos", "--status", "ativa"])
+    assert res_active_list.exit_code == 0
+    assert "202601099" not in res_active_list.stdout

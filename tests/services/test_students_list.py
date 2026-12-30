@@ -24,3 +24,18 @@ c@uni.edu,00050,C,T01
 
     empty = list_students(daemon_conn, class_group="NON_EXISTENT")
     assert len(empty) == 0
+
+
+def test_list_students_filters_by_status(daemon_conn: DictConnection) -> None:
+    csv_content = """email,matricula,nome,turma,status
+a@uni.edu,00100,A,T01,active
+b@uni.edu,00200,B,T01,locked
+"""
+    import_students(daemon_conn, parse_students_csv(csv_content), source="status.csv")
+
+    locked_only = list_students(daemon_conn, status="locked")
+    assert [s.registration for s in locked_only] == ["00200"]
+    assert locked_only[0].status == "locked"
+
+    active_t01 = list_students(daemon_conn, class_group="T01", status="active")
+    assert [s.registration for s in active_t01] == ["00100"]

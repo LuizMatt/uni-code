@@ -25,6 +25,7 @@ from unicode.models.grade import (
     UnitSummary,
 )
 from unicode.models.student import Student
+from unicode.services.students import normalize_student_status
 
 
 class GradeReportError(Exception):
@@ -112,7 +113,7 @@ def list_student_grades_summary(
     if class_group is not None:
         student_rows = conn.execute(
             """
-            SELECT registration, email, name, class_group
+            SELECT registration, email, name, class_group, status
             FROM students
             WHERE class_group = %s
             ORDER BY registration ASC
@@ -122,7 +123,7 @@ def list_student_grades_summary(
     else:
         student_rows = conn.execute(
             """
-            SELECT registration, email, name, class_group
+            SELECT registration, email, name, class_group, status
             FROM students
             ORDER BY registration ASC
             """
@@ -165,6 +166,7 @@ def list_student_grades_summary(
                 class_group=str(s["class_group"]) if s["class_group"] is not None else None,
                 grades_by_unit=dict(sorted(student_grades.items())),
                 total_points=total,
+                status=normalize_student_status(str(s.get("status") or "active")),
             )
         )
     return summaries
@@ -257,7 +259,7 @@ def get_student_detail_report(
     """Return full assignment and attempt history for a student."""
     student_row = conn.execute(
         """
-        SELECT registration, email, name, class_group, created_at
+        SELECT registration, email, name, class_group, status, created_at
         FROM students
         WHERE registration = %s
         """,
@@ -276,6 +278,7 @@ def get_student_detail_report(
             else None
         ),
         created_at=student_row["created_at"],
+        status=normalize_student_status(str(student_row.get("status") or "active")),
     )
 
     grade_rows = conn.execute(
