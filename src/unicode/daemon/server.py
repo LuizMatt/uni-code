@@ -37,11 +37,15 @@ from unicode.services.sessions import (
 )
 from unicode.services.submissions import (
     AssignmentNotFoundError,
+    InvalidIdentifierError,
     QuestionTestNotFoundError,
     SubmissionError,
     recover_stale_attempts,
     submit_solution,
+    validate_identifier,
 )
+
+REQUEST_READ_TIMEOUT_SECONDS: float = 5.0
 
 
 def initialize_daemon_state(
@@ -89,6 +93,7 @@ def dispatch_request(
                         message="campo 'unit_code' é obrigatório",
                     ),
                 )
+            unit_code = validate_identifier(unit_code, "unit_code")
             with transaction(pool) as conn:
                 draw = draw_assignments(
                     conn,
@@ -114,7 +119,9 @@ def dispatch_request(
 
         if req.action == "status":
             raw_unit = req.payload.get("unit_code")
-            unit_code_opt = str(raw_unit).strip() if raw_unit else None
+            unit_code_opt = (
+                validate_identifier(str(raw_unit), "unit_code") if raw_unit else None
+            )
             with transaction(pool) as conn:
                 statuses = get_student_status(
                     conn,
@@ -142,6 +149,10 @@ def dispatch_request(
                         message="campos 'question_slug' e 'code' são obrigatórios",
                     ),
                 )
+
+            question_slug = validate_identifier(question_slug, "question_slug")
+            if unit_code_opt is not None:
+                unit_code_opt = validate_identifier(unit_code_opt, "unit_code")
 
             if unit_code_opt is None:
                 with transaction(pool) as conn:
@@ -192,6 +203,11 @@ def dispatch_request(
             ok=False,
             error=DaemonErrorInfo(code="not_found", message=str(exc)),
         )
+    except InvalidIdentifierError as exc:
+        return DaemonResponse(
+            ok=False,
+            error=DaemonErrorInfo(code="invalid_request", message=str(exc)),
+        )
     except (AssignmentError, SubmissionError) as exc:
         return DaemonResponse(
             ok=False,
@@ -208,19 +224,29 @@ def dispatch_request(
 
 
 class _DaemonRequestHandler(socketserver.StreamRequestHandler):
-    def handle(self) -> None:
-        raw_line = self.rfile.readline(MAX_MESSAGE_BYTES + 1)
-        if not raw_line:
-            return
-        srv: Any = self.server
-        resp = dispatch_request(
-            raw_line,
-            settings=getattr(srv, "unicode_settings", None),
-            pool=getattr(srv, "unicode_pool", None),
-            runner=getattr(srv, "unicode_runner", None),
+    def setup(self) -> None:
+        timeout_val = float(
+            getattr(self.server, "unicode_request_timeout", REQUEST_READ_TIMEOUT_SECONDS)
         )
-        self.wfile.write(encode_response(resp))
-        self.wfile.flush()
+        self.timeout = timeout_val  # type: ignore[misc]
+        super().setup()
+
+    def handle(self) -> None:
+        try:
+            raw_line = self.rfile.readline(MAX_MESSAGE_BYTES + 1)
+            if not raw_line:
+                return
+            srv: Any = self.server
+            resp = dispatch_request(
+                raw_line,
+                settings=getattr(srv, "unicode_settings", None),
+                pool=getattr(srv, "unicode_pool", None),
+                runner=getattr(srv, "unicode_runner", None),
+            )
+            self.wfile.write(encode_response(resp))
+            self.wfile.flush()
+        except (TimeoutError, BrokenPipeError, ConnectionResetError):
+            return
 
 
 class _ThreadingTCPDaemonServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
@@ -234,6 +260,7 @@ def create_daemon_server(
     settings: Settings | None = None,
     pool: ConnectionPool[DictConnection] | None = None,
     runner: SandboxRunner | None = None,
+    request_timeout: float = REQUEST_READ_TIMEOUT_SECONDS,
 ) -> socketserver.BaseServer:
     """Create a threaded daemon server bound to a Unix socket or TCP loopback address."""
     cfg = settings if settings is not None else get_settings()
@@ -267,4 +294,5 @@ def create_daemon_server(
     server.unicode_settings = cfg  # type: ignore[attr-defined]
     server.unicode_pool = pool  # type: ignore[attr-defined]
     server.unicode_runner = runner  # type: ignore[attr-defined]
+    server.unicode_request_timeout = request_timeout  # type: ignore[attr-defined]
     return server
