@@ -21,6 +21,8 @@ export interface OverviewResponse {
   units: UnitSummary[];
 }
 
+export type StudentStatus = "active" | "locked";
+
 export interface StudentGradesSummary {
   registration: string;
   email: string;
@@ -28,6 +30,7 @@ export interface StudentGradesSummary {
   class_group: string | null;
   grades_by_unit: Record<string, number>;
   total_points: number;
+  status: StudentStatus;
 }
 
 export interface StudentsResponse {
@@ -67,6 +70,7 @@ export interface StudentInfo {
   name: string | null;
   class_group: string | null;
   created_at: string;
+  status: StudentStatus;
 }
 
 export interface StudentDetailReport {
@@ -100,12 +104,14 @@ export interface StudentCreateInput {
   email: string;
   name?: string | null;
   class_group?: string | null;
+  status?: StudentStatus;
 }
 
 export interface StudentUpdateInput {
   email: string;
   name?: string | null;
   class_group?: string | null;
+  status?: StudentStatus;
 }
 
 export interface StudentMutationResponse {
@@ -113,6 +119,7 @@ export interface StudentMutationResponse {
   email: string;
   name: string | null;
   class_group: string | null;
+  status: StudentStatus;
 }
 
 export interface ImportIssue {

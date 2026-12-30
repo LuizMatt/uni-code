@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { StudentGradesSummary } from "../../api/types";
+import { StudentGradesSummary, StudentStatus } from "../../api/types";
 import { createStudent, updateStudent } from "../../api/client";
 import { useToast } from "../../context/ToastContext";
 import { Button } from "../atoms/Button";
@@ -24,6 +24,7 @@ export const StudentModal: React.FC<StudentModalProps> = ({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [classGroup, setClassGroup] = useState("");
+  const [status, setStatus] = useState<StudentStatus>("active");
   const [loading, setLoading] = useState(false);
   const toast = useToast();
 
@@ -34,11 +35,13 @@ export const StudentModal: React.FC<StudentModalProps> = ({
         setName(student.name ?? "");
         setEmail(student.email);
         setClassGroup(student.class_group ?? "");
+        setStatus(student.status);
       } else {
         setRegistration("");
         setName("");
         setEmail("");
         setClassGroup("");
+        setStatus("active");
       }
     }
   }, [isOpen, mode, student]);
@@ -68,6 +71,7 @@ export const StudentModal: React.FC<StudentModalProps> = ({
           email: email.trim(),
           name: name.trim() || null,
           class_group: classGroup.trim() || null,
+          status,
         });
         toast.success("Aluno criado com sucesso!");
       } else if (student) {
@@ -75,6 +79,7 @@ export const StudentModal: React.FC<StudentModalProps> = ({
           email: email.trim(),
           name: name.trim() || null,
           class_group: classGroup.trim() || null,
+          status,
         });
         toast.success("Dados do aluno atualizados com sucesso!");
       }
@@ -164,6 +169,25 @@ export const StudentModal: React.FC<StudentModalProps> = ({
               placeholder="ex: T01"
               className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 w-full font-mono"
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="student-status"
+              className="text-xs font-semibold text-slate-300 uppercase tracking-wider block mb-1"
+            >
+              Situação da Matrícula
+            </label>
+            <select
+              id="student-status"
+              disabled={loading}
+              value={status}
+              onChange={(e) => setStatus(e.target.value as StudentStatus)}
+              className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 w-full"
+            >
+              <option value="active">Ativa (acesso SSH liberado)</option>
+              <option value="locked">Trancada (acesso SSH bloqueado)</option>
+            </select>
           </div>
 
           <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-700/60">

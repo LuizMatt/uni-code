@@ -65,12 +65,14 @@ class StudentCreateRequest(BaseModel):
     email: str
     name: str | None = None
     class_group: str | None = None
+    status: str = "active"
 
 
 class StudentUpdateRequest(BaseModel):
     email: str
     name: str | None = None
     class_group: str | None = None
+    status: str | None = None
 
 
 def _verify_basic_auth(auth_header: str | None, settings: Settings) -> str:
@@ -209,6 +211,7 @@ def create_app(
                     payload.email,
                     payload.name,
                     payload.class_group,
+                    status=payload.status,
                     actor=admin_email,
                 )
         except StudentConflictError as exc:
@@ -225,6 +228,7 @@ def create_app(
             "email": student.email,
             "name": student.name,
             "class_group": student.class_group,
+            "status": student.status,
         }
 
     @app.post("/api/students/import-csv", status_code=status.HTTP_200_OK)
@@ -286,6 +290,7 @@ def create_app(
                     payload.email,
                     payload.name,
                     payload.class_group,
+                    status=payload.status,
                     actor=admin_email,
                 )
         except StudentNotFoundError as exc:
@@ -306,6 +311,7 @@ def create_app(
             "email": student.email,
             "name": student.name,
             "class_group": student.class_group,
+            "status": student.status,
         }
 
     @app.delete(

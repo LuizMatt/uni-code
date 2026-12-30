@@ -49,6 +49,7 @@ export const StudentDetailPage: React.FC = () => {
             <span className="font-mono text-xs bg-slate-800 px-2.5 py-1 rounded text-emerald-400 border border-slate-700">
               {student.registration}
             </span>
+            <StatusBadge status={student.status} />
           </div>
           <div className="text-sm text-slate-400 mt-1 flex items-center space-x-4">
             <span>{student.email}</span>

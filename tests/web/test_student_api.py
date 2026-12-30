@@ -210,12 +210,14 @@ def test_create_student_success(monkeypatch: pytest.MonkeyPatch) -> None:
         name: str | None = None,
         class_group: str | None = None,
         *,
+        status: str = "active",
         actor: str = "admin",
     ) -> Student:
         assert registration == "20240001"
         assert email == "ana@edu.br"
         assert name == "Ana Silva"
         assert class_group == "T01"
+        assert status == "active"
         assert actor == "admin@unicode.local"
         return Student(
             registration=registration,
@@ -243,6 +245,7 @@ def test_create_student_success(monkeypatch: pytest.MonkeyPatch) -> None:
         "email": "ana@edu.br",
         "name": "Ana Silva",
         "class_group": "T01",
+        "status": "active",
     }
 
 
@@ -294,12 +297,14 @@ def test_update_student_success(monkeypatch: pytest.MonkeyPatch) -> None:
         name: str | None = None,
         class_group: str | None = None,
         *,
+        status: str | None = None,
         actor: str = "admin",
     ) -> Student:
         assert registration == "20240001"
         assert email == "ana_new@edu.br"
         assert name == "Ana Nova"
         assert class_group == "T02"
+        assert status is None
         assert actor == "admin@unicode.local"
         return Student(
             registration=registration,
@@ -326,6 +331,7 @@ def test_update_student_success(monkeypatch: pytest.MonkeyPatch) -> None:
         "email": "ana_new@edu.br",
         "name": "Ana Nova",
         "class_group": "T02",
+        "status": "active",
     }
 
 
@@ -531,3 +537,95 @@ def test_import_students_csv_format_error(monkeypatch: pytest.MonkeyPatch) -> No
     )
     assert resp.status_code == 400
     assert resp.json() == {"detail": "arquivo vazio"}
+
+
+# --- Student enrollment status tests ---
+
+
+def test_create_and_update_student_with_locked_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = _make_client()
+    now = datetime.now(UTC)
+
+    def fake_create(
+        conn: Any,
+        registration: str,
+        email: str,
+        name: str | None = None,
+        class_group: str | None = None,
+        *,
+        status: str = "active",
+        actor: str = "admin",
+    ) -> Student:
+        assert status == "locked"
+        return Student(registration, email, name, class_group, now, status="locked")
+
+    def fake_update(
+        conn: Any,
+        registration: str,
+        email: str,
+        name: str | None = None,
+        class_group: str | None = None,
+        *,
+        status: str | None = None,
+        actor: str = "admin",
+    ) -> Student:
+        assert status == "locked"
+        return Student(registration, email, name, class_group, now, status="locked")
+
+    monkeypatch.setattr("unicode.web.app.create_student", fake_create)
+    monkeypatch.setattr("unicode.web.app.update_student", fake_update)
+
+    res_post = client.post(
+        "/api/students",
+        json={
+            "registration": "202601099",
+            "email": "marcos.lima@aluno.dev",
+            "name": "Marcos Lima",
+            "class_group": "TURMA-B",
+            "status": "locked",
+        },
+        basic_auth=AUTH,
+    )
+    assert res_post.status_code == 201
+    assert res_post.json()["status"] == "locked"
+
+    res_put = client.put(
+        "/api/students/202601099",
+        json={
+            "email": "marcos.lima@aluno.dev",
+            "name": "Marcos Lima",
+            "class_group": "TURMA-B",
+            "status": "locked",
+        },
+        basic_auth=AUTH,
+    )
+    assert res_put.status_code == 200
+    assert res_put.json()["status"] == "locked"
+
+
+def test_create_and_update_student_reject_invalid_status() -> None:
+    client, _ = _make_client()
+
+    for bad_status in ("suspensa", "", "   "):
+        res_post = client.post(
+            "/api/students",
+            json={
+                "registration": "202601099",
+                "email": "marcos.lima@aluno.dev",
+                "status": bad_status,
+            },
+            basic_auth=AUTH,
+        )
+        assert res_post.status_code == 400
+        assert "situação inválida" in res_post.json()["detail"]
+
+        res_put = client.put(
+            "/api/students/202601099",
+            json={
+                "email": "marcos.lima@aluno.dev",
+                "status": bad_status,
+            },
+            basic_auth=AUTH,
+        )
+        assert res_put.status_code == 400
+        assert "situação inválida" in res_put.json()["detail"]
