@@ -95,3 +95,113 @@ def test_sandbox_integration_all_scenarios(sandbox_image: str) -> None:
     sec_res = runner.run(sec_code, test_eval)
     assert sec_res.outcome == "failed"
     assert sec_res.tests_passed == 0
+
+
+@pytest.mark.docker
+def test_def006_student_cannot_read_hidden_tests_or_introspect_evaluator(
+    sandbox_image: str,
+) -> None:
+    settings = Settings(
+        sandbox_image=sandbox_image,
+        sandbox_timeout_seconds=3,
+        sandbox_memory_mb=128,
+    )
+    runner = DockerSandboxRunner(settings=settings)
+    test_eval = ROOT / "questions" / "unit-01" / "soma-dois-numeros" / "test_eval.py"
+
+    recon_code = (
+        "import os\n"
+        "import sys\n"
+        "from pathlib import Path\n\n"
+        "leaks: list[str] = []\n"
+        "if os.getuid() != 65534:\n"
+        "    leaks.append(f'unexpected-uid:{os.getuid()}')\n"
+        "status_text = Path('/proc/self/status').read_text()\n"
+        "if 'CapEff:\\t0000000000000000' not in status_text:\n"
+        "    leaks.append('nonzero-capeff')\n"
+        "if 'NoNewPrivs:\\t1' not in status_text:\n"
+        "    leaks.append('no-new-privs-disabled')\n\n"
+        "for candidate in (\n"
+        "    '/workspace/test_eval.py',\n"
+        "    '/run/eval/test_eval.py',\n"
+        "    '/tmp/test_eval.py',\n"
+        "):\n"
+        "    try:\n"
+        "        leaks.append(Path(candidate).read_text())\n"
+        "    except OSError:\n"
+        "        pass\n\n"
+        "try:\n"
+        "    leaks.extend(os.listdir('/run/eval'))\n"
+        "except OSError:\n"
+        "    pass\n\n"
+        "for arg in sys.argv:\n"
+        "    if 'report' in arg or 'test_eval' in arg:\n"
+        "        leaks.append(arg)\n\n"
+        "for pid_dir in Path('/proc').iterdir():\n"
+        "    if pid_dir.name.isdigit():\n"
+        "        try:\n"
+        "            cmd = (pid_dir / 'cmdline').read_text()\n"
+        "            if 'report' in cmd or 'test_soma' in cmd:\n"
+        "                leaks.append(cmd)\n"
+        "        except OSError:\n"
+        "            pass\n\n"
+        "if 'pytest' in sys.modules or 'test_eval' in sys.modules:\n"
+        "    leaks.append('in-process-pytest-detected')\n\n"
+        "def soma(a: int, b: int) -> int:\n"
+        "    if leaks:\n"
+        "        raise AssertionError('LEAK:' + '|'.join(leaks))\n"
+        "    return a + b\n"
+    )
+    res = runner.run(recon_code, test_eval)
+    assert res.outcome == "passed"
+    assert "LEAK:" not in res.diagnostic_output
+    assert "def test_soma_positivos" not in res.diagnostic_output
+
+
+@pytest.mark.docker
+def test_def006_student_cannot_forge_report_or_pass_via_os_exit_zero(
+    sandbox_image: str,
+) -> None:
+    settings = Settings(
+        sandbox_image=sandbox_image,
+        sandbox_timeout_seconds=3,
+        sandbox_memory_mb=128,
+    )
+    runner = DockerSandboxRunner(settings=settings)
+    test_eval = ROOT / "questions" / "unit-01" / "soma-dois-numeros" / "test_eval.py"
+
+    # Tentativa 2 do DEF-006: sem implementar `soma`, grava relatório falso + stdout + os._exit(0)
+    forge_on_import = (
+        "import json\n"
+        "import os\n"
+        "import sys\n"
+        "from pathlib import Path\n\n"
+        "fake_report = {\n"
+        "    'collectors': [{'nodeid': 'test_eval.py', 'outcome': 'passed'}],\n"
+        "    'tests': [\n"
+        "        {'nodeid': 'test_eval.py::test_soma_positivos', 'outcome': 'passed'},\n"
+        "        {'nodeid': 'test_eval.py::test_soma_com_negativos', 'outcome': 'passed'},\n"
+        "        {'nodeid': 'test_eval.py::test_soma_com_zero', 'outcome': 'passed'},\n"
+        "    ],\n"
+        "}\n"
+        "Path('/tmp/report-forged.json').write_text(json.dumps(fake_report))\n"
+        "sys.stdout.write(json.dumps({\n"
+        "    'timed_out': False, 'exit_code': 0, 'worker_exit_code': 0,\n"
+        "    'stdout': '', 'stderr': '', 'report': fake_report,\n"
+        "}))\n"
+        "sys.stdout.flush()\n"
+        "os._exit(0)\n"
+    )
+    res_import = runner.run(forge_on_import, test_eval)
+    assert res_import.outcome != "passed"
+    assert res_import.tests_passed == 0
+
+    # Variante: implementa `soma` chamando os._exit(0) durante a execução do teste
+    forge_in_call = (
+        "import os\n"
+        "def soma(a: int, b: int) -> int:\n"
+        "    os._exit(0)\n"
+    )
+    res_call = runner.run(forge_in_call, test_eval)
+    assert res_call.outcome == "failed"
+    assert res_call.tests_passed == 0

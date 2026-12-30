@@ -27,22 +27,28 @@ docker build -t unicode-sandbox docker/sandbox
 
 ### Garantias de Isolamento do Container
 
+O host invoca `docker run -i` sem montar volumes do host (`-v`), enviando `solution_code`, `test_eval_code` e `timeout_seconds` em JSON via `stdin`.
+
 | Flag Docker | Valor | Propósito |
 |---|---|---|
+| `-i` (sem `-v`) | `stdin` JSON | Entrega código e testes em memória, sem bind mount no filesystem do host |
 | `--network` | `none` | Bloqueia qualquer acesso de rede externa ou local |
 | `--read-only` | ativo | Raiz do container em modo somente leitura |
-| `--cap-drop` | `ALL` | Remove todas as capabilities Linux do processo |
-| `--security-opt` | `no-new-privileges` | Impede escalonamento de privilégios via setuid/setgid |
+| `--cap-drop` / `--cap-add` | `ALL` + `SETUID`, `SETGID` | Mantém apenas troca de UID/GID no boot do container; capabilities efetivas são zeradas após `setresuid` |
+| `--security-opt` | `no-new-privileges` | Impede escalonamento de privilégios via binários setuid/setgid ou `execve` |
 | `--pids-limit` | `64` (`UNICODE_SANDBOX_PIDS_LIMIT`) | Previne fork bombs |
 | `--memory` / `--memory-swap` | `256m` (`UNICODE_SANDBOX_MEMORY_MB`) | Limite rígido de RAM sem swap |
 | `--cpus` | `0.5` (`UNICODE_SANDBOX_CPUS`) | Limite de uso de CPU |
-| `--user` | `65534:65534` (`nobody`) | Execução sem privilégios |
-| `--tmpfs` | `/tmp:rw,noexec,nosuid,size=16m,mode=1777` | Único diretório gravável em memória para arquivos temporários do pytest |
-| `-v <tmp>:/workspace:ro` | somente leitura | Monta apenas `solution.py` e `test_eval.py` |
+| `--tmpfs` | `/run/eval:rw,noexec,nosuid,size=4m,mode=0700,uid=10001,gid=10001` | Diretório exclusivo do avaliador para `test_eval.py`, proxy e relatório JSON |
+| `--tmpfs` | `/run/student:rw,noexec,nosuid,size=4m,mode=0700,uid=65534,gid=65534` | Diretório exclusivo do código do aluno |
+| `--tmpfs` | `/tmp:rw,noexec,nosuid,size=16m,mode=1777` | Diretório temporário compartilhado com permissão restrita |
 
-### Extração Segura do Relatório (`sandbox_entry.py`)
+### Separação Multi-UID, IPC Tipado e Integridade do Relatório
 
-O entrypoint do container executa o `pytest` em um **subprocesso filho** com `python -I` e `timeout` de `UNICODE_SANDBOX_TIMEOUT_SECONDS` (padrão: `5` segundos), gravando o relatório JSON em `/tmp/report-<token>.json`. Somente após o término completo do processo filho, o `sandbox_entry.py` lê o relatório e emite um envelope JSON estruturado para o host. No bloco `finally`, o host sempre executa `docker rm -f <container_name>`.
+1. **Supervisão (`sandbox_entry.py` — UID `10002`):** Lê o payload via `stdin`, cria um `socketpair(AF_UNIX, SOCK_STREAM)` anônimo e pipes unidirecionais para entregar o código do aluno e a suíte de testes sem passar segredos via `sys.argv` ou variáveis de ambiente. Inicia os processos filhos já com troca de privilégios (`os.setgroups([])`, `os.setresgid`, `os.setresuid`) e imediatamente rebaixa o próprio PID 1 de `0:0` para `10002:10002`, zerando suas capabilities efetivas.
+2. **Worker do Aluno (`student_worker.py` — UID `65534`):** Executa em `/run/student` (`0700`), sem acesso de leitura a `/run/eval` (`0700` do UID `10001`) e sem acesso ao código de `test_eval.py`. Importa o módulo da submissão em processo isolado (`python -I`) e responde apenas por IPC JSON tipado (`ipc.py`, sem `pickle`).
+3. **Avaliador e Proxy (`eval_runner.py` e `solution_proxy.py` — UID `10001`):** Executa o `pytest` em `/run/eval` (`0700`) com um módulo proxy `solution.py` conectado ao `socketpair`. O relatório `pytest-json-report` é gravado exclusivamente em `/run/eval/report-<token>.json` e devolvido ao supervisor via pipe privado (`result_w`), impedindo que `stdout` ou `os._exit(0)` do aluno forjem resultados.
+4. **Verificação de Integridade no Host (`src/unicode/sandbox/runner.py`):** Antes de executar o container, `extract_expected_test_names` extrai via AST os nomes esperados de testes em `test_eval.py`. No retorno, `_parse_container_execution` exige que o conjunto de testes reportados coincida exatamente com a especificação da questão (rejeitando desvios com `IntegrityError`), trata `worker_exit_code` em `-9`/`137` como `oom` e remove o container no bloco `finally` com `docker rm -f <container_name>`.
 
 ---
 
