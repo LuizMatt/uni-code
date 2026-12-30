@@ -10,11 +10,12 @@ from unicode.sandbox.runner import (
     DockerSandboxRunner,
     _build_docker_run_cmd,
     _parse_container_execution,
+    extract_expected_test_names,
     run_in_sandbox,
 )
 
 
-def test_build_docker_run_cmd_includes_all_hardening_flags(tmp_path: Path) -> None:
+def test_build_docker_run_cmd_includes_multi_uid_hardening_flags() -> None:
     settings = Settings(
         sandbox_image="unicode-sandbox:test",
         sandbox_timeout_seconds=4,
@@ -24,23 +25,26 @@ def test_build_docker_run_cmd_includes_all_hardening_flags(tmp_path: Path) -> No
     )
     cmd = _build_docker_run_cmd(
         container_name="unicode-sbx-123",
-        workspace_dir=tmp_path,
         settings=settings,
     )
-    assert cmd[:3] == ["docker", "run", "--name"]
+    assert cmd[:4] == ["docker", "run", "-i", "--name"]
     assert "unicode-sbx-123" in cmd
     assert "--network" in cmd and cmd[cmd.index("--network") + 1] == "none"
     assert "--read-only" in cmd
     assert "--cap-drop" in cmd and cmd[cmd.index("--cap-drop") + 1] == "ALL"
+    assert cmd.count("--cap-add") == 2
+    assert "SETUID" in cmd and "SETGID" in cmd
     assert "--security-opt" in cmd and cmd[cmd.index("--security-opt") + 1] == "no-new-privileges"
     assert "--pids-limit" in cmd and cmd[cmd.index("--pids-limit") + 1] == "32"
     assert "--memory" in cmd and cmd[cmd.index("--memory") + 1] == "128m"
     assert "--memory-swap" in cmd and cmd[cmd.index("--memory-swap") + 1] == "128m"
     assert "--cpus" in cmd and cmd[cmd.index("--cpus") + 1] == "0.5"
-    assert "--user" in cmd and cmd[cmd.index("--user") + 1] == "65534:65534"
-    assert "--tmpfs" in cmd
-    assert f"{tmp_path.resolve()}:/workspace:ro" in cmd
-    assert cmd[-2:] == ["unicode-sandbox:test", "4"]
+    assert "-v" not in cmd
+    tmpfs_values = [cmd[i + 1] for i, token in enumerate(cmd) if token == "--tmpfs"]
+    assert any(v.startswith("/run/eval:") and "uid=10001,gid=10001" in v for v in tmpfs_values)
+    assert any(v.startswith("/run/student:") and "uid=65534,gid=65534" in v for v in tmpfs_values)
+    assert any(v.startswith("/tmp:") for v in tmpfs_values)
+    assert cmd[-1] == "unicode-sandbox:test"
 
 
 def test_parse_container_execution_all_passed() -> None:
@@ -259,3 +263,171 @@ def test_runner_missing_test_eval_raises_file_not_found(tmp_path: Path) -> None:
     runner = DockerSandboxRunner()
     with pytest.raises(FileNotFoundError):
         runner.run("x = 1\n", tmp_path / "nonexistent_test_eval.py")
+
+
+def test_extract_expected_test_names_finds_top_level_and_test_class_methods() -> None:
+    src = (
+        "def helper() -> int:\n    return 1\n\n"
+        "def test_alpha() -> None:\n    assert True\n\n"
+        "class TestGroup:\n"
+        "    def test_beta(self) -> None:\n        assert True\n"
+        "    def _not_a_test(self) -> None:\n        pass\n"
+    )
+    assert extract_expected_test_names(src) == {"test_alpha", "test_beta"}
+
+
+def test_parse_container_execution_rejects_forged_unknown_or_missing_tests() -> None:
+    forged_single = {
+        "timed_out": False,
+        "exit_code": 0,
+        "worker_exit_code": 0,
+        "stdout": "",
+        "stderr": "",
+        "report": {
+            "collectors": [{"nodeid": "test_eval.py", "outcome": "passed"}],
+            "tests": [{"nodeid": "test_eval.py::test_fake", "outcome": "passed"}],
+        },
+    }
+    res_unknown = _parse_container_execution(
+        returncode=0,
+        stdout=json.dumps(forged_single),
+        stderr="",
+        expected_test_names={"test_real_1", "test_real_2"},
+    )
+    assert res_unknown.outcome == "error"
+    assert res_unknown.tests_passed == 0
+    assert res_unknown.error_category == "IntegrityError"
+
+    partial_report = {
+        "timed_out": False,
+        "exit_code": 0,
+        "worker_exit_code": 0,
+        "stdout": "",
+        "stderr": "",
+        "report": {
+            "collectors": [{"nodeid": "test_eval.py", "outcome": "passed"}],
+            "tests": [{"nodeid": "test_eval.py::test_real_1", "outcome": "passed"}],
+        },
+    }
+    res_missing = _parse_container_execution(
+        returncode=0,
+        stdout=json.dumps(partial_report),
+        stderr="",
+        expected_test_names={"test_real_1", "test_real_2"},
+    )
+    assert res_missing.outcome == "error"
+    assert res_missing.tests_passed == 0
+    assert res_missing.error_category == "IntegrityError"
+
+
+def test_parse_container_execution_strips_parametrize_brackets_from_first_failed_test() -> None:
+    envelope = {
+        "timed_out": False,
+        "exit_code": 1,
+        "worker_exit_code": 0,
+        "stdout": "",
+        "stderr": "",
+        "report": {
+            "collectors": [{"nodeid": "test_eval.py", "outcome": "passed"}],
+            "tests": [
+                {
+                    "nodeid": "test_eval.py::test_soma[segredo_oculto-999]",
+                    "outcome": "failed",
+                    "call": {"longrepr": "assert 1 == 999"},
+                }
+            ],
+        },
+    }
+    res = _parse_container_execution(
+        returncode=1,
+        stdout=json.dumps(envelope),
+        stderr="",
+        expected_test_names={"test_soma"},
+    )
+    assert res.outcome == "failed"
+    assert res.first_failed_test == "test_soma"
+    assert "segredo_oculto" not in (res.first_failed_test or "")
+
+    envelope_with_colons = {
+        "timed_out": False,
+        "exit_code": 1,
+        "worker_exit_code": 0,
+        "stdout": "",
+        "stderr": "",
+        "report": {
+            "collectors": [{"nodeid": "test_eval.py", "outcome": "passed"}],
+            "tests": [
+                {
+                    "nodeid": "test_eval.py::test_soma[segredo::oculto-999]",
+                    "outcome": "failed",
+                    "call": {"longrepr": "assert 1 == 999"},
+                }
+            ],
+        },
+    }
+    res_colons = _parse_container_execution(
+        returncode=1,
+        stdout=json.dumps(envelope_with_colons),
+        stderr="",
+        expected_test_names={"test_soma"},
+    )
+    assert res_colons.outcome == "failed"
+    assert res_colons.first_failed_test == "test_soma"
+    assert "segredo" not in (res_colons.first_failed_test or "")
+    assert "oculto" not in (res_colons.first_failed_test or "")
+
+
+def test_parse_container_execution_detects_worker_sigkill_as_oom() -> None:
+    envelope = {
+        "timed_out": False,
+        "exit_code": 1,
+        "worker_exit_code": -9,
+        "stdout": "",
+        "stderr": "",
+        "report": None,
+    }
+    res = _parse_container_execution(
+        returncode=0,
+        stdout=json.dumps(envelope),
+        stderr="",
+        expected_test_names={"test_ok"},
+    )
+    assert res.outcome == "oom"
+    assert res.error_category == "MemoryError"
+
+
+def test_run_in_sandbox_sends_payload_via_stdin_without_host_bind_mount(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test_eval = tmp_path / "test_eval.py"
+    test_eval.write_text("def test_ok() -> None:\n    assert True\n", encoding="utf-8")
+
+    envelope = {
+        "timed_out": False,
+        "exit_code": 0,
+        "worker_exit_code": 0,
+        "stdout": "1 passed",
+        "stderr": "",
+        "report": {
+            "collectors": [{"nodeid": "test_eval.py", "outcome": "passed"}],
+            "tests": [{"nodeid": "test_eval.py::test_ok", "outcome": "passed"}],
+        },
+    }
+    captured_inputs: list[str] = []
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:3] == ["docker", "run", "-i"]:
+            captured_inputs.append(str(kwargs.get("input", "")))
+            return subprocess.CompletedProcess(
+                args=cmd, returncode=0, stdout=json.dumps(envelope), stderr=""
+            )
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    res = run_in_sandbox("def ok() -> int:\n    return 1\n", test_eval, settings=Settings())
+    assert res.outcome == "passed"
+    assert len(captured_inputs) == 1
+    sent_payload = json.loads(captured_inputs[0])
+    assert "def ok()" in sent_payload["solution_code"]
+    assert "def test_ok()" in sent_payload["test_eval_code"]

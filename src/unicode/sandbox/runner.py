@@ -1,9 +1,7 @@
+import ast
 import json
-import os
 import re
-import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import Any, Protocol
 from uuid import uuid4
@@ -23,16 +21,33 @@ class SandboxRunner(Protocol):
     def run(self, code: str, test_eval_path: Path) -> SandboxResult: ...
 
 
+def extract_expected_test_names(test_eval_source: str) -> set[str]:
+    """Extract expected `test_*` function and `Test*` method names from `test_eval.py` via AST."""
+    tree = ast.parse(test_eval_source)
+    expected: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith(
+            "test_"
+        ):
+            expected.add(node.name)
+        elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+            for item in node.body:
+                if isinstance(
+                    item, (ast.FunctionDef, ast.AsyncFunctionDef)
+                ) and item.name.startswith("test_"):
+                    expected.add(item.name)
+    return expected
+
+
 def _build_docker_run_cmd(
     *,
     container_name: str,
-    workspace_dir: Path,
     settings: Settings,
 ) -> list[str]:
-    resolved_ws = workspace_dir.resolve()
     return [
         "docker",
         "run",
+        "-i",
         "--name",
         container_name,
         "--network",
@@ -40,6 +55,10 @@ def _build_docker_run_cmd(
         "--read-only",
         "--cap-drop",
         "ALL",
+        "--cap-add",
+        "SETUID",
+        "--cap-add",
+        "SETGID",
         "--security-opt",
         "no-new-privileges",
         "--pids-limit",
@@ -50,14 +69,13 @@ def _build_docker_run_cmd(
         f"{settings.sandbox_memory_mb}m",
         "--cpus",
         str(settings.sandbox_cpus),
-        "--user",
-        "65534:65534",
+        "--tmpfs",
+        "/run/eval:rw,noexec,nosuid,size=4m,mode=0700,uid=10001,gid=10001",
+        "--tmpfs",
+        "/run/student:rw,noexec,nosuid,size=4m,mode=0700,uid=65534,gid=65534",
         "--tmpfs",
         "/tmp:rw,noexec,nosuid,size=16m,mode=1777",
-        "-v",
-        f"{resolved_ws}:/workspace:ro",
         settings.sandbox_image,
-        str(settings.sandbox_timeout_seconds),
     ]
 
 
@@ -68,11 +86,16 @@ def _extract_error_category(text: str, default: str = "ExecutionError") -> str:
     return default
 
 
+def _extract_base_test_name(nodeid: str) -> str:
+    return nodeid.split("[", 1)[0].split("::")[-1].strip()
+
+
 def _parse_container_execution(
     *,
     returncode: int,
     stdout: str,
     stderr: str,
+    expected_test_names: set[str] | None = None,
 ) -> SandboxResult:
     if returncode == 137:
         diag = f"Container finalizado por limite de memória (exit 137).\n{stderr}".strip()
@@ -120,11 +143,12 @@ def _parse_container_execution(
         )
 
     inner_exit = int(envelope.get("exit_code", -1))
+    worker_exit = int(envelope.get("worker_exit_code", 0))
     inner_stdout = str(envelope.get("stdout", ""))
     inner_stderr = str(envelope.get("stderr", ""))
     combined_out = f"{inner_stdout}\n{inner_stderr}".strip()
 
-    if inner_exit in (-9, 137) or "MemoryError" in combined_out:
+    if inner_exit in (-9, 137) or worker_exit in (-9, 137) or "MemoryError" in combined_out:
         return SandboxResult(
             outcome="oom",
             tests_total=0,
@@ -182,19 +206,34 @@ def _parse_container_execution(
             diagnostic_output=combined_out or "Nenhum teste coletado.",
         )
 
+    reported_base_names = {
+        _extract_base_test_name(str(t.get("nodeid", ""))) for t in tests_list
+    }
+    if expected_test_names is not None:
+        if not expected_test_names or reported_base_names != expected_test_names:
+            return SandboxResult(
+                outcome="error",
+                tests_total=0,
+                tests_passed=0,
+                error_category="IntegrityError",
+                diagnostic_output=(
+                    "Integridade do relatório violada: conjunto de testes reportados diverge "
+                    "da especificação da questão."
+                ),
+            )
+
     tests_passed = sum(1 for t in tests_list if t.get("outcome") == "passed")
     first_failed_test: str | None = None
     failure_details: list[str] = []
 
     for t in tests_list:
         if t.get("outcome") != "passed":
-            nodeid = str(t.get("nodeid", ""))
-            test_name = nodeid.split("::")[-1] if "::" in nodeid else nodeid
-            if first_failed_test is None and test_name:
-                first_failed_test = test_name
+            base_name = _extract_base_test_name(str(t.get("nodeid", "")))
+            if first_failed_test is None and base_name:
+                first_failed_test = base_name
             call_info = t.get("call")
             if isinstance(call_info, dict) and call_info.get("longrepr"):
-                failure_details.append(f"[{test_name}]\n{call_info['longrepr']}")
+                failure_details.append(f"[{base_name}]\n{call_info['longrepr']}")
 
     diag_parts = [f"passed={tests_passed}/{tests_total}"]
     if failure_details:
@@ -230,66 +269,65 @@ def run_in_sandbox(
     if not test_eval_path.exists() or not test_eval_path.is_file():
         raise FileNotFoundError(f"arquivo de testes não encontrado: {test_eval_path}")
 
+    test_eval_code = test_eval_path.read_text(encoding="utf-8")
+    expected_tests = extract_expected_test_names(test_eval_code)
+
     cfg = settings or get_settings()
     container_name = f"unicode-sbx-{uuid4().hex}"
+    cmd = _build_docker_run_cmd(
+        container_name=container_name,
+        settings=cfg,
+    )
+    payload_json = json.dumps(
+        {
+            "solution_code": code,
+            "test_eval_code": test_eval_code,
+            "timeout_seconds": cfg.sandbox_timeout_seconds,
+        },
+        ensure_ascii=False,
+    )
+    host_timeout = cfg.sandbox_timeout_seconds + 3
 
-    with tempfile.TemporaryDirectory(prefix="unicode-sbx-") as tmp_str:
-        tmp_dir = Path(tmp_str)
-        os.chmod(tmp_dir, 0o755)
-
-        solution_file = tmp_dir / "solution.py"
-        solution_file.write_text(code, encoding="utf-8")
-        os.chmod(solution_file, 0o644)
-
-        eval_dest = tmp_dir / "test_eval.py"
-        shutil.copyfile(test_eval_path, eval_dest)
-        os.chmod(eval_dest, 0o644)
-
-        cmd = _build_docker_run_cmd(
-            container_name=container_name,
-            workspace_dir=tmp_dir,
-            settings=cfg,
+    try:
+        proc = subprocess.run(
+            cmd,
+            input=payload_json,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=host_timeout,
+            check=False,
         )
-        host_timeout = cfg.sandbox_timeout_seconds + 3
-
+    except subprocess.TimeoutExpired:
+        return SandboxResult(
+            outcome="timeout",
+            tests_total=0,
+            tests_passed=0,
+            error_category="TimeoutError",
+            diagnostic_output=(
+                f"Execução excedeu o tempo máximo de {cfg.sandbox_timeout_seconds}s."
+            ),
+        )
+    finally:
         try:
-            proc = subprocess.run(
-                cmd,
+            subprocess.run(
+                ["docker", "rm", "-f", container_name],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=host_timeout,
+                timeout=10,
                 check=False,
             )
-        except subprocess.TimeoutExpired:
-            return SandboxResult(
-                outcome="timeout",
-                tests_total=0,
-                tests_passed=0,
-                error_category="TimeoutError",
-                diagnostic_output=(
-                    f"Execução excedeu o tempo máximo de {cfg.sandbox_timeout_seconds}s."
-                ),
-            )
-        finally:
-            try:
-                subprocess.run(
-                    ["docker", "rm", "-f", container_name],
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=10,
-                    check=False,
-                )
-            except Exception:
-                pass
+        except Exception:
+            pass
 
     return _parse_container_execution(
         returncode=proc.returncode,
         stdout=proc.stdout,
         stderr=proc.stderr,
+        expected_test_names=expected_tests,
     )
 
 
