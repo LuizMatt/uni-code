@@ -25,6 +25,10 @@ class InvalidCredentialsError(LoginAuthError):
     """Raised when login email or registration is invalid."""
 
 
+class StudentLockedError(LoginAuthError):
+    """Raised when a student's credentials match but their enrollment is locked."""
+
+
 class LoginRateLimitError(LoginAuthError):
     """Raised when the client IP has exceeded the maximum failed login attempts."""
 
@@ -49,6 +53,29 @@ def _row_to_session(row: dict[str, Any]) -> Session:
     )
 
 
+def _log_login_failure(
+    conn: DictConnection,
+    norm_ip: str,
+    norm_reg: str,
+    reason: str,
+) -> None:
+    """Record a failed login attempt in audit_log with the failure reason."""
+    conn.execute(
+        "INSERT INTO audit_log (actor, action, details) VALUES (%s, %s, %s)",
+        (
+            f"ip:{norm_ip}",
+            "login_failed",
+            json.dumps(
+                {
+                    "ip": norm_ip,
+                    "attempted_registration": norm_reg,
+                    "reason": reason,
+                }
+            ),
+        ),
+    )
+
+
 def create_session(
     conn: DictConnection,
     registration: str,
@@ -61,11 +88,13 @@ def create_session(
         raise ValueError("ttl_seconds deve ser positivo")
 
     student_row = conn.execute(
-        "SELECT registration FROM students WHERE registration = %s",
+        "SELECT registration, status FROM students WHERE registration = %s",
         (registration,),
     ).fetchone()
     if student_row is None:
         raise StudentNotFoundError(f"aluno '{registration}' não encontrado")
+    if str(student_row["status"]) != "active":
+        raise StudentLockedError(f"matrícula '{registration}' está trancada")
 
     token = secrets.token_urlsafe(32)
     token_hash = hash_session_token(token)
@@ -137,33 +166,32 @@ def authenticate_student_login(
         raise LoginRateLimitError("credenciais inválidas")
 
     student_row = conn.execute(
-        "SELECT registration, email FROM students WHERE registration = %s",
+        "SELECT registration, email, status FROM students WHERE registration = %s",
         (norm_reg,),
     ).fetchone()
 
     if student_row is not None:
         db_reg = str(student_row["registration"])
         db_email = str(student_row["email"]).strip().lower()
+        db_status = str(student_row["status"])
         student_exists = True
     else:
         db_reg = ""
         db_email = ""
+        db_status = ""
         student_exists = False
 
     reg_ok = _constant_time_equals(norm_reg, db_reg)
     email_ok = _constant_time_equals(norm_email, db_email)
-    is_valid = bool(norm_reg and norm_email and student_exists and reg_ok and email_ok)
+    credentials_match = bool(norm_reg and norm_email and student_exists and reg_ok and email_ok)
 
-    if not is_valid:
-        conn.execute(
-            "INSERT INTO audit_log (actor, action, details) VALUES (%s, %s, %s)",
-            (
-                f"ip:{norm_ip}",
-                "login_failed",
-                json.dumps({"ip": norm_ip, "attempted_registration": norm_reg}),
-            ),
-        )
+    if not credentials_match:
+        _log_login_failure(conn, norm_ip, norm_reg, "invalid_credentials")
         raise InvalidCredentialsError("credenciais inválidas")
+
+    if db_status != "active":
+        _log_login_failure(conn, norm_ip, norm_reg, "student_locked")
+        raise StudentLockedError("credenciais inválidas")
 
     issued = create_session(
         conn,
@@ -189,12 +217,20 @@ def authenticate_session(conn: DictConnection, token: str) -> Session:
 
     token_hash = hash_session_token(token.strip())
     row = conn.execute(
-        "SELECT student_registration, created_at, expires_at "
-        "FROM sessions "
-        "WHERE token_hash = %s AND expires_at > now()",
+        "SELECT s.student_registration, s.created_at, s.expires_at, st.status "
+        "FROM sessions s "
+        "JOIN students st ON st.registration = s.student_registration "
+        "WHERE s.token_hash = %s AND s.expires_at > now()",
         (token_hash,),
     ).fetchone()
     if row is None:
+        raise SessionAuthError("sessão inválida ou expirada")
+
+    if str(row["status"]) != "active":
+        conn.execute(
+            "DELETE FROM sessions WHERE student_registration = %s",
+            (str(row["student_registration"]),),
+        )
         raise SessionAuthError("sessão inválida ou expirada")
 
     return _row_to_session(row)
@@ -213,6 +249,10 @@ def revoke_session(conn: DictConnection, token: str) -> bool:
 
 
 def cleanup_expired_sessions(conn: DictConnection) -> int:
-    """Delete all expired sessions and return the number of deleted rows."""
-    cur = conn.execute("DELETE FROM sessions WHERE expires_at <= now()")
+    """Delete all expired sessions or sessions of locked students and return deleted count."""
+    cur = conn.execute(
+        "DELETE FROM sessions "
+        "WHERE expires_at <= now() "
+        "OR student_registration IN (SELECT registration FROM students WHERE status <> 'active')"
+    )
     return int(cur.rowcount or 0)

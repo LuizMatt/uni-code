@@ -11,6 +11,7 @@ from unicode.services.sessions import (
     InvalidCredentialsError,
     LoginRateLimitError,
     SessionAuthError,
+    StudentLockedError,
     authenticate_session,
     authenticate_student_login,
     cleanup_expired_sessions,
@@ -37,6 +38,7 @@ class FakeSessionConn:
     def __init__(self) -> None:
         self.students: set[str] = {"2026001"}
         self.student_emails: dict[str, str] = {"2026001": "aluno@uni.edu"}
+        self.student_statuses: dict[str, str] = {"2026001": "active"}
         self.sessions: dict[bytes, dict[str, Any]] = {}
         self.audit_logs: list[dict[str, Any]] = []
         self.now = datetime.now(UTC)
@@ -56,18 +58,30 @@ class FakeSessionConn:
             )
             return FakeCursor(fetchone_val={"cnt": cnt})
 
-        if "SELECT registration, email FROM students WHERE registration = %s" in norm:
+        if (
+            "SELECT registration, email, status FROM students WHERE registration = %s"
+            in norm
+        ):
             reg = str(params[0])
             if reg in self.student_emails:
                 return FakeCursor(
-                    fetchone_val={"registration": reg, "email": self.student_emails[reg]}
+                    fetchone_val={
+                        "registration": reg,
+                        "email": self.student_emails[reg],
+                        "status": self.student_statuses.get(reg, "active"),
+                    }
                 )
             return FakeCursor(fetchone_val=None)
 
-        if "FROM students WHERE registration = %s" in norm:
+        if "SELECT registration, status FROM students WHERE registration = %s" in norm:
             reg = str(params[0])
             if reg in self.students or reg in self.student_emails:
-                return FakeCursor(fetchone_val={"registration": reg})
+                return FakeCursor(
+                    fetchone_val={
+                        "registration": reg,
+                        "status": self.student_statuses.get(reg, "active"),
+                    }
+                )
             return FakeCursor(fetchone_val=None)
 
         if "INSERT INTO sessions" in norm:
@@ -89,12 +103,29 @@ class FakeSessionConn:
             )
             return FakeCursor(rowcount=1)
 
-        if "FROM sessions WHERE token_hash = %s AND expires_at > now()" in norm:
+        if "FROM sessions s JOIN students st" in norm:
             th = bytes(params[0])
             s = self.sessions.get(th)
             if s is not None and s["expires_at"] > self.now:
-                return FakeCursor(fetchone_val=s)
+                reg = str(s["student_registration"])
+                return FakeCursor(
+                    fetchone_val={
+                        **s,
+                        "status": self.student_statuses.get(reg, "active"),
+                    }
+                )
             return FakeCursor(fetchone_val=None)
+
+        if "DELETE FROM sessions WHERE student_registration = %s" in norm:
+            reg = str(params[0])
+            to_remove = [
+                k
+                for k, v in self.sessions.items()
+                if str(v["student_registration"]) == reg
+            ]
+            for k in to_remove:
+                del self.sessions[k]
+            return FakeCursor(rowcount=len(to_remove))
 
         if "DELETE FROM sessions WHERE token_hash = %s" in norm:
             th = bytes(params[0])
@@ -102,10 +133,16 @@ class FakeSessionConn:
             return FakeCursor(rowcount=1 if existed else 0)
 
         if "DELETE FROM sessions WHERE expires_at <= now()" in norm:
-            expired = [k for k, v in self.sessions.items() if v["expires_at"] <= self.now]
-            for k in expired:
+            to_remove = [
+                k
+                for k, v in self.sessions.items()
+                if v["expires_at"] <= self.now
+                or self.student_statuses.get(str(v["student_registration"]), "active")
+                != "active"
+            ]
+            for k in to_remove:
                 del self.sessions[k]
-            return FakeCursor(rowcount=len(expired))
+            return FakeCursor(rowcount=len(to_remove))
 
         raise AssertionError(f"Unexpected SQL: {norm}")
 
@@ -308,3 +345,116 @@ def test_authenticate_student_login_and_rate_limit_db(daemon_conn: DictConnectio
     ).fetchone()
     assert rate_limited_row is not None
     assert int(rate_limited_row["cnt"]) == 1
+
+
+def test_locked_student_blocked_on_login_create_and_open_session_unit() -> None:
+    conn = FakeSessionConn()
+    conn.students.add("202601099")
+    conn.student_emails["202601099"] = "marcos.lima@aluno.dev"
+    conn.student_statuses["202601099"] = "locked"
+
+    # 1. Direct create_session is refused for locked student
+    with pytest.raises(StudentLockedError):
+        create_session(conn, "202601099")  # type: ignore[arg-type]
+
+    # 2. Wrong email on locked student still raises InvalidCredentialsError (no leak)
+    with pytest.raises(InvalidCredentialsError, match="^credenciais inválidas$"):
+        authenticate_student_login(
+            conn,  # type: ignore[arg-type]
+            "errado@aluno.dev",
+            "202601099",
+            client_ip="10.0.0.9",
+        )
+    last_details = json.loads(conn.audit_logs[-1]["details"])
+    assert last_details["reason"] == "invalid_credentials"
+
+    # 3. Valid email + registration on locked student raises StudentLockedError
+    with pytest.raises(StudentLockedError, match="^credenciais inválidas$"):
+        authenticate_student_login(
+            conn,  # type: ignore[arg-type]
+            "MARCOS.LIMA@aluno.dev",
+            "202601099",
+            client_ip="10.0.0.9",
+        )
+    assert len(conn.sessions) == 0
+    locked_log = conn.audit_logs[-1]
+    assert locked_log["action"] == "login_failed"
+    assert json.loads(locked_log["details"]) == {
+        "ip": "10.0.0.9",
+        "attempted_registration": "202601099",
+        "reason": "student_locked",
+    }
+
+    # 4. Active student opens multiple sessions, then gets locked -> all sessions revoked on auth
+    issued_1 = create_session(conn, "2026001")  # type: ignore[arg-type]
+    create_session(conn, "2026001")  # type: ignore[arg-type]
+    assert len(conn.sessions) == 2
+    conn.student_statuses["2026001"] = "locked"
+    with pytest.raises(SessionAuthError, match="inválida ou expirada"):
+        authenticate_session(conn, issued_1.token)  # type: ignore[arg-type]
+    assert len(conn.sessions) == 0
+
+
+def test_cleanup_expired_sessions_removes_locked_student_sessions_unit() -> None:
+    conn = FakeSessionConn()
+    conn.students.add("202601099")
+    conn.student_emails["202601099"] = "marcos.lima@aluno.dev"
+    conn.student_statuses["202601099"] = "active"
+
+    issued_active = create_session(conn, "2026001", ttl_seconds=3600)  # type: ignore[arg-type]
+    issued_locked = create_session(conn, "202601099", ttl_seconds=3600)  # type: ignore[arg-type]
+    conn.student_statuses["202601099"] = "locked"
+
+    removed = cleanup_expired_sessions(conn)  # type: ignore[arg-type]
+    assert removed == 1
+    assert hash_session_token(issued_active.token) in conn.sessions
+    assert hash_session_token(issued_locked.token) not in conn.sessions
+
+
+@pytest.mark.db
+def test_locked_student_login_and_session_revocation_db(daemon_conn: DictConnection) -> None:
+    daemon_conn.execute(
+        "INSERT INTO students (registration, email, name, class_group, status) "
+        "VALUES ('202601099', 'marcos.lima@aluno.dev', 'Marcos Lima', 'TURMA-B', 'locked'), "
+        "       ('202601001', 'lucas.silva@aluno.dev', 'Lucas Silva', 'TURMA-A', 'active')"
+    )
+
+    with pytest.raises(StudentLockedError, match="^credenciais inválidas$"):
+        authenticate_student_login(
+            daemon_conn,
+            "marcos.lima@aluno.dev",
+            "202601099",
+            client_ip="198.51.100.99",
+        )
+
+    audit_row = daemon_conn.execute(
+        "SELECT action, details FROM audit_log "
+        "WHERE details ->> 'attempted_registration' = '202601099' "
+        "ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    assert audit_row is not None
+    assert audit_row["action"] == "login_failed"
+    details = (
+        audit_row["details"]
+        if isinstance(audit_row["details"], dict)
+        else json.loads(str(audit_row["details"]))
+    )
+    assert details["reason"] == "student_locked"
+
+    # Active session invalidated and purged once student becomes locked
+    issued = authenticate_student_login(
+        daemon_conn,
+        "lucas.silva@aluno.dev",
+        "202601001",
+        client_ip="198.51.100.10",
+    )
+    daemon_conn.execute(
+        "UPDATE students SET status = 'locked' WHERE registration = '202601001'"
+    )
+    with pytest.raises(SessionAuthError):
+        authenticate_session(daemon_conn, issued.token)
+
+    remaining = daemon_conn.execute(
+        "SELECT COUNT(*) AS cnt FROM sessions WHERE student_registration = '202601001'"
+    ).fetchone()
+    assert remaining is not None and int(remaining["cnt"]) == 0

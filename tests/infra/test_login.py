@@ -1,3 +1,5 @@
+import subprocess
+import tomllib
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -275,6 +277,10 @@ def test_unicode_login_cli_commits_failed_attempts_and_enforces_rate_limit(
 
 
 def test_student_shell_dockerfile_sshd_config_and_dockerignore() -> None:
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    readme_filename = str(pyproject["project"]["readme"])
+    assert (ROOT / readme_filename).is_file()
+
     dockerignore = ROOT / ".dockerignore"
     assert dockerignore.is_file()
     ignore_lines = {
@@ -285,6 +291,7 @@ def test_student_shell_dockerfile_sshd_config_and_dockerignore() -> None:
     assert "questions/" in ignore_lines or "questions" in ignore_lines
     assert ".env" in ignore_lines
     assert "workspaces/" in ignore_lines or "workspaces" in ignore_lines
+    assert readme_filename not in ignore_lines
 
     dockerfile = ROOT / "docker" / "aluno-shell" / "Dockerfile"
     assert dockerfile.is_file()
@@ -293,6 +300,14 @@ def test_student_shell_dockerfile_sshd_config_and_dockerignore() -> None:
     assert "nano" in df_text
     assert "USER 1000:1000" in df_text
     assert "WORKDIR /home/aluno" in df_text
+    copy_opt_lines = [
+        line.strip()
+        for line in df_text.splitlines()
+        if line.strip().startswith("COPY ") and "/opt/unicode/" in line
+    ]
+    assert any(readme_filename in line for line in copy_opt_lines), (
+        f"docker/aluno-shell/Dockerfile must COPY {readme_filename} required by pyproject.toml"
+    )
 
     sshd_cfg = ROOT / "docker" / "aluno-shell" / "sshd_config"
     assert sshd_cfg.is_file()
@@ -303,4 +318,111 @@ def test_student_shell_dockerfile_sshd_config_and_dockerignore() -> None:
     assert "X11Forwarding no" in sshd_text
     assert "PermitTunnel no" in sshd_text
     assert "AllowAgentForwarding no" in sshd_text
+
+
+@pytest.mark.docker
+def test_student_shell_docker_image_builds_and_runs_cli() -> None:
+    try:
+        info = subprocess.run(
+            ["docker", "info"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+            check=False,
+        )
+        if info.returncode != 0:
+            pytest.skip("Docker daemon indisponível para teste de build do unicode-aluno-shell")
+    except (FileNotFoundError, subprocess.SubprocessError):
+        pytest.skip("CLI docker indisponível para teste de build do unicode-aluno-shell")
+
+    image_tag = "unicode-aluno-shell:test"
+    build = subprocess.run(
+        [
+            "docker",
+            "build",
+            "-f",
+            str(ROOT / "docker" / "aluno-shell" / "Dockerfile"),
+            "-t",
+            image_tag,
+            str(ROOT),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=180,
+        check=False,
+    )
+    if build.returncode != 0:
+        pytest.fail(
+            f"Falha no build de unicode-aluno-shell (exit={build.returncode}):\n"
+            f"STDOUT:\n{build.stdout}\nSTDERR:\n{build.stderr}"
+        )
+
+    probe = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--entrypoint",
+            "/bin/sh",
+            image_tag,
+            "-c",
+            "id -u && python3 --version && unicode --help",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    assert probe.returncode == 0, f"Container probe failed: {probe.stderr}"
+    lines = [line.strip() for line in probe.stdout.splitlines() if line.strip()]
+    assert len(lines) >= 2, f"Unexpected container probe stdout: {probe.stdout!r}"
+    assert lines[0] == "1000"
+    assert lines[1].startswith("Python 3.12.")
+    assert "unicode" in probe.stdout
+
+
+@pytest.mark.db
+def test_unicode_login_cli_rejects_locked_student_202601099(
+    clean_login_pool: ConnectionPool[DictConnection],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with clean_login_pool.connection() as conn, conn.transaction():
+        conn.execute(
+            "INSERT INTO students (registration, email, name, class_group, status) "
+            "VALUES ('202601099', 'marcos.lima@aluno.dev', 'Marcos Lima', 'TURMA-B', 'locked')"
+        )
+
+    settings = Settings(
+        questions_dir=ROOT / "questions",
+        workspaces_dir=tmp_path / "workspaces",
+    )
+    runner = InspectingShellRunner(clean_login_pool)
+    monkeypatch.setenv("SSH_CONNECTION", "203.0.113.55 52222 10.0.0.1 22")
+    monkeypatch.setattr("unicode.login.get_settings", lambda: settings)
+    monkeypatch.setattr("unicode.login._get_default_pool", lambda: clean_login_pool)
+    monkeypatch.setattr("unicode.login._get_default_runner", lambda: runner)
+
+    res = cli_runner.invoke(app, input="marcos.lima@aluno.dev\n202601099\n")
+    assert res.exit_code == 1
+    assert GENERIC_LOGIN_ERROR_MESSAGE in res.output
+    assert runner.called is False
+
+    with clean_login_pool.connection() as conn:
+        sess_cnt = conn.execute("SELECT COUNT(*) AS cnt FROM sessions").fetchone()
+        assert sess_cnt is not None and int(str(sess_cnt["cnt"])) == 0
+        log_row = conn.execute(
+            "SELECT action, details FROM audit_log ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        assert log_row is not None
+        assert log_row["action"] == "login_failed"
+        assert log_row["details"]["reason"] == "student_locked"
 
