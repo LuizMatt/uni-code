@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch, deleteClassGroup, deleteStudent } from "../api/client";
-import { StudentGradesSummary, StudentsResponse } from "../api/types";
+import { StudentGradesSummary, StudentStatus, StudentsResponse } from "../api/types";
 import { useToast } from "../context/ToastContext";
 import { Button } from "../components/atoms/Button";
+import { StatusBadge } from "../components/atoms/StatusBadge";
 import { StudentModal } from "../components/organisms/StudentModal";
 import { ImportCsvModal } from "../components/organisms/ImportCsvModal";
 import { ConfirmDeleteModal } from "../components/organisms/ConfirmDeleteModal";
@@ -17,6 +18,7 @@ export const StudentsPage: React.FC = () => {
   const [students, setStudents] = useState<StudentGradesSummary[]>([]);
   const [search, setSearch] = useState("");
   const [selectedGroup, setSelectedGroup] = useState<string>("ALL");
+  const [selectedStatus, setSelectedStatus] = useState<"ALL" | StudentStatus>("ALL");
   const [loading, setLoading] = useState(true);
   const toast = useToast();
 
@@ -96,7 +98,8 @@ export const StudentsPage: React.FC = () => {
       (s.name && s.name.toLowerCase().includes(search.toLowerCase()));
 
     const matchesGroup = selectedGroup === "ALL" || s.class_group === selectedGroup;
-    return matchesSearch && matchesGroup;
+    const matchesStatus = selectedStatus === "ALL" || s.status === selectedStatus;
+    return matchesSearch && matchesGroup && matchesStatus;
   });
 
   return (
@@ -127,6 +130,17 @@ export const StudentsPage: React.FC = () => {
                 Turma {c}
               </option>
             ))}
+          </select>
+
+          <select
+            aria-label="Filtrar por situação"
+            value={selectedStatus}
+            onChange={(e) => setSelectedStatus(e.target.value as "ALL" | StudentStatus)}
+            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+          >
+            <option value="ALL">Todas as Situações</option>
+            <option value="active">Matrículas Ativas</option>
+            <option value="locked">Matrículas Trancadas</option>
           </select>
 
           {selectedGroup !== "ALL" && (
@@ -167,6 +181,7 @@ export const StudentsPage: React.FC = () => {
               <th className="px-4 py-3">Matrícula</th>
               <th className="px-4 py-3">Nome / Email</th>
               <th className="px-4 py-3 text-center">Turma</th>
+              <th className="px-4 py-3 text-center">Situação</th>
               {unitCodes.map((u) => (
                 <th key={u} className="px-4 py-3 text-center">
                   {u}
@@ -179,7 +194,7 @@ export const StudentsPage: React.FC = () => {
           <tbody className="divide-y divide-slate-700/40 text-slate-200">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={5 + unitCodes.length} className="px-4 py-8 text-center text-slate-500 text-xs">
+                <td colSpan={6 + unitCodes.length} className="px-4 py-8 text-center text-slate-500 text-xs">
                   Nenhum aluno encontrado para os filtros selecionados.
                 </td>
               </tr>
@@ -199,6 +214,9 @@ export const StudentsPage: React.FC = () => {
                     <span className="bg-slate-800 px-2 py-0.5 rounded text-slate-300 font-mono">
                       {s.class_group || "-"}
                     </span>
+                  </td>
+                  <td className="px-4 py-3 text-center">
+                    <StatusBadge status={s.status} />
                   </td>
                   {unitCodes.map((u) => (
                     <td key={u} className="px-4 py-3 text-center font-mono text-xs">

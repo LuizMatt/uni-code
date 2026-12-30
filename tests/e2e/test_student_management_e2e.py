@@ -9,7 +9,7 @@ import pytest
 from tests.web.test_student_api import ExtendedAsgiTestClient
 from unicode.config import Settings
 from unicode.db import DictConnection
-from unicode.models.student import ImportReport, Student
+from unicode.models.student import ImportReport, Student, StudentStatus
 from unicode.web import create_app
 
 
@@ -39,23 +39,27 @@ def test_full_student_management_lifecycle_e2e(monkeypatch: pytest.MonkeyPatch) 
         name: str | None = None,
         class_group: str | None = None,
         *,
+        status: str = "active",
         actor: str = "admin",
     ) -> Student:
         if registration in in_memory_db:
             from unicode.services.students import StudentConflictError
             raise StudentConflictError(f"Matrícula {registration} já existe")
+        norm_status: StudentStatus = "locked" if status == "locked" else "active"
         st = Student(
             registration=registration,
             email=email,
             name=name,
             class_group=class_group,
             created_at=datetime.now(UTC),
+            status=norm_status,
         )
         in_memory_db[registration] = {
             "registration": st.registration,
             "email": st.email,
             "name": st.name,
             "class_group": st.class_group,
+            "status": st.status,
             "created_at": st.created_at,
         }
         return st
@@ -67,6 +71,7 @@ def test_full_student_management_lifecycle_e2e(monkeypatch: pytest.MonkeyPatch) 
         name: str | None = None,
         class_group: str | None = None,
         *,
+        status: str | None = None,
         actor: str = "admin",
     ) -> Student:
         if registration not in in_memory_db:
@@ -76,12 +81,15 @@ def test_full_student_management_lifecycle_e2e(monkeypatch: pytest.MonkeyPatch) 
         item["email"] = email
         item["name"] = name
         item["class_group"] = class_group
+        if status is not None:
+            item["status"] = "locked" if status == "locked" else "active"
         return Student(
             registration=str(item["registration"]),
             email=str(item["email"]),
             name=str(item["name"]) if item["name"] is not None else None,
             class_group=str(item["class_group"]) if item["class_group"] is not None else None,
             created_at=item["created_at"],
+            status=item["status"],
         )
 
     def mock_delete_student(conn: Any, registration: str, *, actor: str = "admin") -> bool:
@@ -140,6 +148,7 @@ def test_full_student_management_lifecycle_e2e(monkeypatch: pytest.MonkeyPatch) 
     )
     assert res_create.status_code == 201
     assert res_create.json()["registration"] == "2026001"
+    assert res_create.json()["status"] == "active"
     assert "2026001" in in_memory_db
 
     # 2. Update the student via PUT
@@ -151,10 +160,13 @@ def test_full_student_management_lifecycle_e2e(monkeypatch: pytest.MonkeyPatch) 
             "email": "aluno1_novo@test.com",
             "name": "Aluno Renomeado",
             "class_group": "T01",
+            "status": "locked",
         },
     )
     assert res_update.status_code == 200
+    assert res_update.json()["status"] == "locked"
     assert in_memory_db["2026001"]["name"] == "Aluno Renomeado"
+    assert in_memory_db["2026001"]["status"] == "locked"
 
     # 3. Import CSV with 2 additional students
     csv_data = (

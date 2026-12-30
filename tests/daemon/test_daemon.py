@@ -555,3 +555,68 @@ def test_daemon_server_and_client_end_to_end(
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_dispatch_request_commits_auth_session_deletion_before_raising_auth_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import unicode.daemon.server as srv_mod
+
+    committed = False
+    rolled_back = False
+
+    @contextmanager
+    def fake_tx(_pool: Any = None) -> Iterator[Any]:
+        nonlocal committed, rolled_back
+        try:
+            yield object()
+        except BaseException:
+            rolled_back = True
+            raise
+        else:
+            committed = True
+
+    def fake_auth(_conn: Any, _token: str) -> Session:
+        raise SessionAuthError("sessão inválida ou expirada")
+
+    monkeypatch.setattr(srv_mod, "transaction", fake_tx)
+    monkeypatch.setattr(srv_mod, "authenticate_session", fake_auth)
+
+    raw_req = encode_request(DaemonRequest(token="locked-tok", action="status", payload={}))
+    resp = dispatch_request(raw_req)
+    assert resp.ok is False
+    assert resp.error is not None
+    assert resp.error.code == "auth_error"
+    assert committed is True
+    assert rolled_back is False
+
+
+@pytest.mark.db
+def test_daemon_revokes_and_commits_token_deletion_when_student_locked(
+    clean_daemon_pool: ConnectionPool[DictConnection],
+) -> None:
+    with clean_daemon_pool.connection() as conn, conn.transaction():
+        conn.execute(
+            "INSERT INTO students (registration, email, name, status) "
+            "VALUES ('2026001', 'aluno@uni.edu', 'Aluno', 'active')"
+        )
+        issued = create_session(conn, "2026001")
+
+    # Lock the student while session is open
+    with clean_daemon_pool.connection() as conn, conn.transaction():
+        conn.execute("UPDATE students SET status = 'locked' WHERE registration = '2026001'")
+
+    raw_req = encode_request(DaemonRequest(token=issued.token, action="status", payload={}))
+    resp = dispatch_request(raw_req, pool=clean_daemon_pool)
+    assert resp.ok is False
+    assert resp.error is not None
+    assert resp.error.code == "auth_error"
+
+    # Unlock the student: the old pre-lock token must remain deleted in DB
+    with clean_daemon_pool.connection() as conn, conn.transaction():
+        conn.execute("UPDATE students SET status = 'active' WHERE registration = '2026001'")
+
+    resp_after_unlock = dispatch_request(raw_req, pool=clean_daemon_pool)
+    assert resp_after_unlock.ok is False
+    assert resp_after_unlock.error is not None
+    assert resp_after_unlock.error.code == "auth_error"

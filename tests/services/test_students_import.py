@@ -94,3 +94,35 @@ y@uni.edu,00103,Three,T01
         "SELECT 1 FROM students WHERE registration = '00102'"
     ).fetchone()
     assert has_00102 is None
+
+
+def test_import_students_preserves_locked_status_when_csv_omits_status(
+    daemon_conn: DictConnection,
+) -> None:
+    csv_with_status = """email,matricula,nome,turma,status
+marcos.lima@aluno.dev,202601099,Marcos Lima,TURMA-B,locked
+"""
+    rep1 = import_students(daemon_conn, parse_students_csv(csv_with_status), source="s1.csv")
+    assert rep1.created == 1
+
+    # Re-import without status column updates name but preserves status='locked'
+    csv_without_status = """email,matricula,nome,turma
+marcos.lima@aluno.dev,202601099,Marcos Lima Jr,TURMA-B
+"""
+    rep2 = import_students(daemon_conn, parse_students_csv(csv_without_status), source="s2.csv")
+    assert rep2.updated == 1
+    row = daemon_conn.execute(
+        "SELECT name, status FROM students WHERE registration = '202601099'"
+    ).fetchone()
+    assert row == {"name": "Marcos Lima Jr", "status": "locked"}
+
+    # Re-import unlocking via PT-BR alias
+    csv_unlock = """email,matricula,nome,turma,situacao
+marcos.lima@aluno.dev,202601099,Marcos Lima Jr,TURMA-B,ativa
+"""
+    rep3 = import_students(daemon_conn, parse_students_csv(csv_unlock), source="s3.csv")
+    assert rep3.updated == 1
+    row_unlocked = daemon_conn.execute(
+        "SELECT status FROM students WHERE registration = '202601099'"
+    ).fetchone()
+    assert row_unlocked == {"status": "active"}

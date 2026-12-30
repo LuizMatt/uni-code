@@ -110,3 +110,19 @@ alice@uni.edu,00123,,,some extra note
     assert len(result.valid_rows) == 1
     assert result.valid_rows[0].name is None
     assert result.valid_rows[0].class_group is None
+
+
+def test_parse_csv_with_optional_status_column_and_aliases() -> None:
+    csv_content = """email,matricula,nome,turma,situacao
+a@uni.edu,00101,Alice,T01,ativa
+b@uni.edu,00102,Bob,T01,trancada
+c@uni.edu,00103,Carol,T01,LOCKED
+d@uni.edu,00104,Dan,T01,
+e@uni.edu,00105,Eve,T01,desconhecido
+"""
+    result = parse_students_csv(csv_content)
+    assert len(result.valid_rows) == 4
+    assert [r.status for r in result.valid_rows] == ["active", "locked", "locked", None]
+    assert len(result.errors) == 1
+    assert result.errors[0].line_number == 6
+    assert "situação inválida" in result.errors[0].message

@@ -13,11 +13,13 @@ Especificação do fluxo de entrada via SSH, autenticação com tempo constante 
    - O IP de origem é extraído de `SSH_CONNECTION` ou `SSH_CLIENT` (`extract_client_ip`).
    - Um advisory lock transacional (`pg_advisory_xact_lock(hashtext('login_ip'), hashtext(ip))`) serializa tentativas simultâneas da mesma origem.
    - Se o IP possuir `>= 5` registros `action = 'login_failed'` em `audit_log` nos últimos `60` segundos, a tentativa é rejeitada imediatamente com `LoginRateLimitError` e auditada como `login_rate_limited`.
-3. **Comparação em Tempo Constante:**
+3. **Comparação em Tempo Constante e Bloqueio por Status da Matrícula:**
    - `email` (normalizado em minúsculas) e `registration` têm seus digests SHA-256 de 32 bytes comparados com `secrets.compare_digest` (mesmo quando a matrícula não é encontrada, comparando contra digests vazios para evitar canal lateral de tempo).
    - Qualquer falha grava `login_failed` em `audit_log` (comitado no banco) e imprime exclusivamente `"Erro: credenciais inválidas."`.
-4. **Sessão, Workspace e Revogação no Logout:**
-   - Em caso de sucesso, `create_session` emite o token de sessão (`UNICODE_SESSION`), `login` é registrado em `audit_log`, e `ensure_student_workspace` garante `/srv/unicode/workspaces/<matricula>` e os arquivos (`README.md`, `solution.py`) de eventuais sorteios ativos.
+   - Após a validação de credenciais em tempo constante, `authenticate_student_login` verifica `students.status = 'active'`. Caso a matrícula esteja trancada (`status != 'active'`), registra `login_failed` em `audit_log` com `reason: "student_locked"`, lança `StudentLockedError` e exibe apenas a mensagem genérica `"Erro: credenciais inválidas."` no terminal SSH.
+4. **Sessão, Workspace, Revogação no Daemon e Logout:**
+   - Em caso de sucesso (`status = 'active'`), `create_session` emite o token de sessão (`UNICODE_SESSION`), `login` é registrado em `audit_log`, e `ensure_student_workspace` garante `/srv/unicode/workspaces/<matricula>` e os arquivos (`README.md`, `solution.py`) de eventuais sorteios ativos.
+   - Durante sessões abertas, toda requisição autenticada no daemon (`unicode_daemon`) executa `authenticate_session` com `JOIN students`: se `students.status != 'active'`, o daemon remove imediatamente o registro em `sessions`, comita a exclusão da sessão e rejeita a requisição com `SessionAuthError` (`auth_error`), garantindo que o token não possa ser reutilizado mesmo após eventual desbloqueio. `cleanup_expired_sessions` também remove sessões de alunos não ativos.
    - O container `unicode-aluno-shell` é iniciado anexado ao terminal do aluno.
    - Assim que o container encerra, o bloco `finally` do `unicode-login` revoga o token em `sessions` (`revoke_session`) e grava `logout` em `audit_log`.
 

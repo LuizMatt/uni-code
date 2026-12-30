@@ -14,10 +14,43 @@ from unicode.models.student import (
     RowIssue,
     Student,
     StudentRow,
+    StudentStatus,
 )
 
 _REGISTRATION_RE = re.compile(r"^[0-9]+$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_ACTIVE_STATUS_ALIASES = {"active", "ativa", "ativo"}
+_LOCKED_STATUS_ALIASES = {
+    "locked",
+    "trancada",
+    "trancado",
+    "inactive",
+    "inativa",
+    "inativo",
+    "blocked",
+    "bloqueada",
+    "bloqueado",
+}
+
+
+def normalize_student_status(
+    raw: str | None,
+    *,
+    default: StudentStatus = "active",
+) -> StudentStatus:
+    """Normalize a PT-BR or EN enrollment status string into 'active' or 'locked'."""
+    if raw is None:
+        return default
+    cleaned_raw = raw.strip()
+    if not cleaned_raw:
+        raise ValueError("situação inválida (esperado: 'ativa'/'active' ou 'trancada'/'locked')")
+    nfkd = unicodedata.normalize("NFKD", cleaned_raw)
+    cleaned = "".join(c for c in nfkd if not unicodedata.combining(c)).lower()
+    if cleaned in _ACTIVE_STATUS_ALIASES:
+        return "active"
+    if cleaned in _LOCKED_STATUS_ALIASES:
+        return "locked"
+    raise ValueError("situação inválida (esperado: 'ativa'/'active' ou 'trancada'/'locked')")
 
 
 class StudentConflictError(Exception):
@@ -45,6 +78,8 @@ def _normalize_header_name(name: str) -> str:
         return "nome"
     if "turma" in normalized:
         return "turma"
+    if normalized in {"status", "situacao", "situacaocadastral"}:
+        return "status"
     return normalized
 
 
@@ -99,6 +134,7 @@ def parse_students_csv(text: str) -> ParseResult:
     email_col = normalized_headers.index("email")
     name_col = normalized_headers.index("nome") if "nome" in seen_headers else None
     class_col = normalized_headers.index("turma") if "turma" in seen_headers else None
+    status_col = normalized_headers.index("status") if "status" in seen_headers else None
 
     expected_cols = len(header_row)
     issues: list[RowIssue] = []
@@ -125,6 +161,7 @@ def parse_students_csv(text: str) -> ParseResult:
         raw_email = row[email_col].strip().lower()
         raw_name = row[name_col].strip() if name_col is not None else ""
         raw_class = row[class_col].strip() if class_col is not None else ""
+        raw_status = row[status_col].strip() if status_col is not None else ""
 
         errors_list: list[str] = []
 
@@ -137,6 +174,13 @@ def parse_students_csv(text: str) -> ParseResult:
             errors_list.append("email vazio")
         elif not _EMAIL_RE.fullmatch(raw_email):
             errors_list.append("email inválido")
+
+        parsed_status: StudentStatus | None = None
+        if raw_status:
+            try:
+                parsed_status = normalize_student_status(raw_status)
+            except ValueError as exc:
+                errors_list.append(str(exc))
 
         if errors_list:
             issues.append(
@@ -155,16 +199,17 @@ def parse_students_csv(text: str) -> ParseResult:
                 email=raw_email,
                 name=raw_name or None,
                 class_group=raw_class or None,
+                status=parsed_status,
             )
         )
 
     # In-file duplicate checking
     # 1. Exact identical lines -> keep first, warn others
     unique_rows: list[StudentRow] = []
-    seen_exact: dict[tuple[str, str, str | None, str | None], int] = {}
+    seen_exact: dict[tuple[str, str, str | None, str | None, StudentStatus | None], int] = {}
 
     for cand in parsed_candidates:
-        key = (cand.registration, cand.email, cand.name, cand.class_group)
+        key = (cand.registration, cand.email, cand.name, cand.class_group, cand.status)
         if key in seen_exact:
             issues.append(
                 RowIssue(
@@ -239,16 +284,23 @@ def import_students(
         try:
             with conn.transaction():
                 existing = conn.execute(
-                    "SELECT registration, email, name, class_group FROM students "
+                    "SELECT registration, email, name, class_group, status FROM students "
                     "WHERE registration = %s FOR UPDATE",
                     (cand.registration,),
                 ).fetchone()
 
                 if existing is None:
+                    insert_status = cand.status if cand.status is not None else "active"
                     conn.execute(
-                        "INSERT INTO students (registration, email, name, class_group) "
-                        "VALUES (%s, %s, %s, %s)",
-                        (cand.registration, cand.email, cand.name, cand.class_group),
+                        "INSERT INTO students (registration, email, name, class_group, status) "
+                        "VALUES (%s, %s, %s, %s, %s)",
+                        (
+                            cand.registration,
+                            cand.email,
+                            cand.name,
+                            cand.class_group,
+                            insert_status,
+                        ),
                     )
                     created += 1
                 else:
@@ -258,18 +310,23 @@ def import_students(
                         cand.class_group if cand.class_group is not None else existing_class
                     )
                     new_email = cand.email
+                    existing_status = normalize_student_status(
+                        str(existing.get("status") or "active")
+                    )
+                    new_status = cand.status if cand.status is not None else existing_status
 
                     if (
                         new_email == existing["email"]
                         and new_name == existing["name"]
                         and new_class == existing["class_group"]
+                        and new_status == existing_status
                     ):
                         unchanged += 1
                     else:
                         conn.execute(
-                            "UPDATE students SET email = %s, name = %s, class_group = %s "
-                            "WHERE registration = %s",
-                            (new_email, new_name, new_class, cand.registration),
+                            "UPDATE students SET email = %s, name = %s, class_group = %s, "
+                            "status = %s WHERE registration = %s",
+                            (new_email, new_name, new_class, new_status, cand.registration),
                         )
                         updated += 1
         except errors.UniqueViolation:
@@ -308,19 +365,24 @@ def list_students(
     conn: DictConnection,
     *,
     class_group: str | None = None,
+    status: StudentStatus | None = None,
 ) -> list[Student]:
-    """List students ordered by registration ASC, optionally filtered by class_group."""
+    """List students ordered by registration ASC, optionally filtered by class_group and status."""
+    clauses: list[str] = []
+    params: list[str] = []
     if class_group is not None:
-        rows = conn.execute(
-            "SELECT registration, email, name, class_group, created_at "
-            "FROM students WHERE class_group = %s ORDER BY registration ASC",
-            (class_group,),
-        ).fetchall()
-    else:
-        rows = conn.execute(
-            "SELECT registration, email, name, class_group, created_at "
-            "FROM students ORDER BY registration ASC"
-        ).fetchall()
+        clauses.append("class_group = %s")
+        params.append(class_group)
+    if status is not None:
+        clauses.append("status = %s")
+        params.append(normalize_student_status(status))
+
+    where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    rows = conn.execute(
+        "SELECT registration, email, name, class_group, created_at, status "
+        f"FROM students{where_sql} ORDER BY registration ASC",
+        tuple(params),
+    ).fetchall()
 
     return [
         Student(
@@ -329,6 +391,7 @@ def list_students(
             name=row["name"],
             class_group=row["class_group"],
             created_at=row["created_at"],
+            status=normalize_student_status(str(row.get("status") or "active")),
         )
         for row in rows
     ]
@@ -341,12 +404,13 @@ def create_student(
     name: str | None = None,
     class_group: str | None = None,
     *,
+    status: str = "active",
     actor: str = "admin",
 ) -> Student:
     """Create a new student with transaction and audit logging.
 
     Raises:
-        ValueError: If registration is empty or email format is invalid.
+        ValueError: If registration is empty, email format is invalid, or status is invalid.
         StudentConflictError: If registration or email already exists.
     """
     reg = registration.strip()
@@ -357,6 +421,7 @@ def create_student(
     if not _EMAIL_RE.fullmatch(em):
         raise ValueError("email inválido")
 
+    norm_status = normalize_student_status(status)
     clean_name = name.strip() if name and name.strip() else None
     clean_class = class_group.strip() if class_group and class_group.strip() else None
 
@@ -377,10 +442,10 @@ def create_student(
 
         try:
             row = conn.execute(
-                "INSERT INTO students (registration, email, name, class_group) "
-                "VALUES (%s, %s, %s, %s) "
-                "RETURNING registration, email, name, class_group, created_at",
-                (reg, em, clean_name, clean_class),
+                "INSERT INTO students (registration, email, name, class_group, status) "
+                "VALUES (%s, %s, %s, %s, %s) "
+                "RETURNING registration, email, name, class_group, status, created_at",
+                (reg, em, clean_name, clean_class, norm_status),
             ).fetchone()
         except errors.UniqueViolation as exc:
             raise StudentConflictError(f"conflito ao cadastrar aluno: {exc}") from exc
@@ -392,6 +457,7 @@ def create_student(
             "email": em,
             "name": clean_name,
             "class_group": clean_class,
+            "status": norm_status,
         }
         conn.execute(
             "INSERT INTO audit_log (actor, action, details) VALUES (%s, %s, %s)",
@@ -404,6 +470,7 @@ def create_student(
             name=row["name"],
             class_group=row["class_group"],
             created_at=row["created_at"],
+            status=normalize_student_status(str(row.get("status") or norm_status)),
         )
 
 
@@ -414,12 +481,13 @@ def update_student(
     name: str | None = None,
     class_group: str | None = None,
     *,
+    status: str | None = None,
     actor: str = "admin",
 ) -> Student:
     """Update an existing student with conflict check and audit logging.
 
     Raises:
-        ValueError: If registration is empty or email format is invalid.
+        ValueError: If registration is empty, email format is invalid, or status is invalid.
         StudentNotFoundError: If registration is not found.
         StudentConflictError: If email is already in use by another student.
     """
@@ -431,12 +499,13 @@ def update_student(
     if not _EMAIL_RE.fullmatch(em):
         raise ValueError("email inválido")
 
+    requested_status = normalize_student_status(status) if status is not None else None
     clean_name = name.strip() if name and name.strip() else None
     clean_class = class_group.strip() if class_group and class_group.strip() else None
 
     with conn.transaction():
         existing = conn.execute(
-            "SELECT registration, email, name, class_group, created_at FROM students "
+            "SELECT registration, email, name, class_group, status, created_at FROM students "
             "WHERE registration = %s FOR UPDATE",
             (reg,),
         ).fetchone()
@@ -452,12 +521,15 @@ def update_student(
                 f"email '{em}' já pertence a outro aluno ({conflict['registration']})"
             )
 
+        prev_status = normalize_student_status(str(existing.get("status") or "active"))
+        new_status = requested_status if requested_status is not None else prev_status
+
         try:
             row = conn.execute(
-                "UPDATE students SET email = %s, name = %s, class_group = %s "
+                "UPDATE students SET email = %s, name = %s, class_group = %s, status = %s "
                 "WHERE registration = %s "
-                "RETURNING registration, email, name, class_group, created_at",
-                (em, clean_name, clean_class, reg),
+                "RETURNING registration, email, name, class_group, status, created_at",
+                (em, clean_name, clean_class, new_status, reg),
             ).fetchone()
         except errors.UniqueViolation as exc:
             raise StudentConflictError(f"conflito ao atualizar aluno: {exc}") from exc
@@ -469,10 +541,12 @@ def update_student(
             "email": em,
             "name": clean_name,
             "class_group": clean_class,
+            "status": new_status,
             "previous": {
                 "email": existing["email"],
                 "name": existing["name"],
                 "class_group": existing["class_group"],
+                "status": prev_status,
             },
         }
         conn.execute(
@@ -486,6 +560,57 @@ def update_student(
             name=row["name"],
             class_group=row["class_group"],
             created_at=row["created_at"],
+            status=normalize_student_status(str(row.get("status") or new_status)),
+        )
+
+
+def set_student_status(
+    conn: DictConnection,
+    registration: str,
+    status: str,
+    *,
+    actor: str = "admin",
+) -> Student:
+    """Update only a student's enrollment status with audit logging."""
+    reg = registration.strip()
+    if not reg:
+        raise ValueError("matrícula não pode ser vazia")
+    norm_status = normalize_student_status(status)
+
+    with conn.transaction():
+        existing = conn.execute(
+            "SELECT registration, email, name, class_group, status, created_at "
+            "FROM students WHERE registration = %s FOR UPDATE",
+            (reg,),
+        ).fetchone()
+        if existing is None:
+            raise StudentNotFoundError(f"aluno '{reg}' não encontrado")
+
+        prev_status = normalize_student_status(str(existing.get("status") or "active"))
+        row = conn.execute(
+            "UPDATE students SET status = %s WHERE registration = %s "
+            "RETURNING registration, email, name, class_group, status, created_at",
+            (norm_status, reg),
+        ).fetchone()
+        assert row is not None
+
+        audit_details = {
+            "registration": reg,
+            "status": norm_status,
+            "previous_status": prev_status,
+        }
+        conn.execute(
+            "INSERT INTO audit_log (actor, action, details) VALUES (%s, %s, %s)",
+            (actor, "set_student_status", json.dumps(audit_details)),
+        )
+
+        return Student(
+            registration=row["registration"],
+            email=row["email"],
+            name=row["name"],
+            class_group=row["class_group"],
+            created_at=row["created_at"],
+            status=normalize_student_status(str(row.get("status") or norm_status)),
         )
 
 

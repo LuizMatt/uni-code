@@ -14,6 +14,7 @@ from unicode.services.students import (
     delete_class_group,
     delete_student,
     import_students_from_csv_bytes,
+    set_student_status,
     update_student,
 )
 
@@ -48,6 +49,7 @@ def test_create_student_success() -> None:
         "email": "test@uni.edu",
         "name": "Test Student",
         "class_group": "T01",
+        "status": "active",
         "created_at": now,
     }
 
@@ -69,6 +71,7 @@ def test_create_student_success() -> None:
     assert student.email == "test@uni.edu"
     assert student.name == "Test Student"
     assert student.class_group == "T01"
+    assert student.status == "active"
     assert student.created_at == now
 
     # Verify SQL calls
@@ -83,7 +86,13 @@ def test_create_student_success() -> None:
 
     # Check insert student
     assert "INSERT INTO students" in conn.execute.call_args_list[2][0][0]
-    assert conn.execute.call_args_list[2][0][1] == ("12345", "test@uni.edu", "Test Student", "T01")
+    assert conn.execute.call_args_list[2][0][1] == (
+        "12345",
+        "test@uni.edu",
+        "Test Student",
+        "T01",
+        "active",
+    )
 
     # Check audit log insert
     audit_call = conn.execute.call_args_list[3]
@@ -96,6 +105,7 @@ def test_create_student_success() -> None:
     assert details["email"] == "test@uni.edu"
     assert details["name"] == "Test Student"
     assert details["class_group"] == "T01"
+    assert details["status"] == "active"
 
 
 def test_create_student_empty_registration() -> None:
@@ -165,6 +175,7 @@ def test_update_student_success() -> None:
         "email": "old@uni.edu",
         "name": "Old Name",
         "class_group": "T01",
+        "status": "active",
         "created_at": now,
     }
 
@@ -177,6 +188,7 @@ def test_update_student_success() -> None:
         "email": "new@uni.edu",
         "name": "New Name",
         "class_group": "T02",
+        "status": "active",
         "created_at": now,
     }
 
@@ -196,6 +208,7 @@ def test_update_student_success() -> None:
     assert updated.email == "new@uni.edu"
     assert updated.name == "New Name"
     assert updated.class_group == "T02"
+    assert updated.status == "active"
 
     # Verify conflict check query checked other students
     conflict_query = conn.execute.call_args_list[1]
@@ -211,7 +224,9 @@ def test_update_student_success() -> None:
     assert details["previous"]["email"] == "old@uni.edu"
     assert details["previous"]["name"] == "Old Name"
     assert details["previous"]["class_group"] == "T01"
+    assert details["previous"]["status"] == "active"
     assert details["email"] == "new@uni.edu"
+    assert details["status"] == "active"
 
 
 def test_update_student_not_found() -> None:
@@ -425,3 +440,81 @@ def test_import_students_from_csv_bytes_empty_csv() -> None:
     conn = _make_mock_conn()
     with pytest.raises(CsvFormatError, match="arquivo vazio"):
         import_students_from_csv_bytes(conn, b"", "empty.csv")
+
+
+def test_create_and_set_student_status_locked_and_invalid() -> None:
+    conn = _make_mock_conn()
+    for bad_status in ("banido", "", "   "):
+        with pytest.raises(ValueError, match="situação inválida"):
+            create_student(conn, "12345", "a@uni.edu", status=bad_status)
+        with pytest.raises(ValueError, match="situação inválida"):
+            update_student(conn, "12345", "a@uni.edu", status=bad_status)
+        with pytest.raises(ValueError, match="situação inválida"):
+            set_student_status(conn, "12345", bad_status)
+
+    now = datetime.now(UTC)
+    cur_existing = MagicMock()
+    cur_existing.fetchone.return_value = {
+        "registration": "202601099",
+        "email": "marcos.lima@aluno.dev",
+        "name": "Marcos Lima",
+        "class_group": "TURMA-B",
+        "status": "active",
+        "created_at": now,
+    }
+    cur_updated = MagicMock()
+    cur_updated.fetchone.return_value = {
+        "registration": "202601099",
+        "email": "marcos.lima@aluno.dev",
+        "name": "Marcos Lima",
+        "class_group": "TURMA-B",
+        "status": "locked",
+        "created_at": now,
+    }
+    cur_audit = MagicMock()
+    conn.execute.side_effect = [cur_existing, cur_updated, cur_audit]
+
+    res = set_student_status(conn, "202601099", "trancada", actor="admin")
+    assert res.status == "locked"
+    audit_details = json.loads(conn.execute.call_args_list[2][0][1][2])
+    assert audit_details["status"] == "locked"
+    assert audit_details["previous_status"] == "active"
+
+
+def test_update_student_status_change_and_not_found() -> None:
+    conn = _make_mock_conn()
+    now = datetime.now(UTC)
+    cur_existing = MagicMock()
+    cur_existing.fetchone.return_value = {
+        "registration": "12345",
+        "email": "a@uni.edu",
+        "name": "Alice",
+        "class_group": "T01",
+        "status": "active",
+        "created_at": now,
+    }
+    cur_conflict = MagicMock()
+    cur_conflict.fetchone.return_value = None
+    cur_update = MagicMock()
+    cur_update.fetchone.return_value = {
+        "registration": "12345",
+        "email": "a@uni.edu",
+        "name": "Alice",
+        "class_group": "T01",
+        "status": "locked",
+        "created_at": now,
+    }
+    cur_audit = MagicMock()
+    conn.execute.side_effect = [cur_existing, cur_conflict, cur_update, cur_audit]
+
+    updated = update_student(conn, "12345", "a@uni.edu", "Alice", "T01", status="trancada")
+    assert updated.status == "locked"
+    update_params = conn.execute.call_args_list[2][0][1]
+    assert update_params == ("a@uni.edu", "Alice", "T01", "locked", "12345")
+
+    conn_missing = _make_mock_conn()
+    cur_missing = MagicMock()
+    cur_missing.fetchone.return_value = None
+    conn_missing.execute.return_value = cur_missing
+    with pytest.raises(StudentNotFoundError, match="aluno '99999' não encontrado"):
+        set_student_status(conn_missing, "99999", "locked")

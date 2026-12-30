@@ -2,6 +2,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
+StudentStatus = Literal["active", "locked"]
+VALID_STUDENT_STATUSES: tuple[StudentStatus, ...] = ("active", "locked")
+
 
 @dataclass(frozen=True, slots=True)
 class StudentRow:
@@ -10,6 +13,7 @@ class StudentRow:
     email: str
     name: str | None = None
     class_group: str | None = None
+    status: StudentStatus | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,3 +72,4 @@ class Student:
     name: str | None
     class_group: str | None
     created_at: datetime
+    status: StudentStatus = "active"

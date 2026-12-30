@@ -201,6 +201,7 @@ def test_api_students_supports_unit_and_class_group_filters() -> None:
     data = resp.json()
     assert len(data["students"]) == 1
     assert data["students"][0]["registration"] == "20240001"
+    assert data["students"][0]["status"] == "active"
     assert data["students"][0]["grades_by_unit"] == {"unit-01": 1.0}
     assert conn.queries[0][1] == ("T01",)
     assert conn.queries[1][1] == ("unit-01",)
@@ -262,6 +263,7 @@ def test_api_student_detail_returns_200_and_404_when_missing() -> None:
     assert resp.status_code == 200
     payload = resp.json()
     assert payload["student"]["registration"] == "20240001"
+    assert payload["student"]["status"] == "active"
     assert payload["total_points"] == 0.5
     assert len(payload["assignments"]) == 1
     assert payload["assignments"][0]["attempts"][0]["code"].startswith("def soma")

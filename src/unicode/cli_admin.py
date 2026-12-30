@@ -22,9 +22,12 @@ from unicode.services.grades import (
 from unicode.services.questions import scan_and_validate_questions_dir, sync_questions
 from unicode.services.students import (
     CsvFormatError,
+    StudentNotFoundError,
     import_students,
     list_students,
+    normalize_student_status,
     parse_students_csv,
+    set_student_status,
 )
 
 app = typer.Typer(
@@ -63,10 +66,11 @@ def format_student_list(students: list[Student]) -> str:
     if not students:
         return "Nenhum aluno encontrado."
 
-    headers = ("MATRÍCULA", "EMAIL", "NOME", "TURMA")
-    rows: list[tuple[str, str, str, str]] = []
+    headers = ("MATRÍCULA", "EMAIL", "NOME", "TURMA", "SITUAÇÃO")
+    rows: list[tuple[str, str, str, str, str]] = []
     for s in students:
-        rows.append((s.registration, s.email, s.name or "-", s.class_group or "-"))
+        status_label = "trancada" if s.status == "locked" else "ativa"
+        rows.append((s.registration, s.email, s.name or "-", s.class_group or "-", status_label))
 
     # Calculate column widths
     col_widths = [len(h) for h in headers]
@@ -78,7 +82,8 @@ def format_student_list(students: list[Student]) -> str:
         f"{{:<{col_widths[0]}}}  "
         f"{{:<{col_widths[1]}}}  "
         f"{{:<{col_widths[2]}}}  "
-        f"{{:<{col_widths[3]}}}"
+        f"{{:<{col_widths[3]}}}  "
+        f"{{:<{col_widths[4]}}}"
     )
 
     lines = [fmt.format(*headers)]
@@ -140,11 +145,23 @@ def list_alunos_cmd(
         str | None,
         typer.Option("--turma", "-t", help="Filtrar por código da turma."),
     ] = None,
+    status: Annotated[
+        str | None,
+        typer.Option("--status", "-s", help="Filtrar por situação (ativa/trancada)."),
+    ] = None,
 ) -> None:
     """Lista os alunos cadastrados no sistema."""
+    normalized_status = None
+    if status is not None:
+        try:
+            normalized_status = normalize_student_status(status)
+        except ValueError as exc:
+            typer.echo(f"Erro: {exc}", err=True)
+            raise typer.Exit(code=1) from None
+
     try:
         with transaction() as conn:
-            students = list_students(conn, class_group=turma)
+            students = list_students(conn, class_group=turma, status=normalized_status)
     except Exception as exc:
         typer.echo(f"Erro fatal ao consultar o banco de dados: {exc}", err=True)
         raise typer.Exit(code=2) from exc
@@ -152,6 +169,40 @@ def list_alunos_cmd(
         close_pool()
 
     typer.echo(format_student_list(students))
+
+
+@app.command("set-status")
+def set_status_cmd(
+    matricula: Annotated[
+        str,
+        typer.Argument(help="Matrícula do aluno."),
+    ],
+    situacao: Annotated[
+        str,
+        typer.Argument(help="Nova situação do aluno (ativa/trancada)."),
+    ],
+) -> None:
+    """Altera a situação cadastral (ativa/trancada) de um aluno."""
+    try:
+        norm_status = normalize_student_status(situacao)
+    except ValueError as exc:
+        typer.echo(f"Erro: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+
+    try:
+        with transaction() as conn:
+            updated = set_student_status(conn, matricula, norm_status)
+    except (ValueError, StudentNotFoundError) as exc:
+        typer.echo(f"Erro: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    except Exception as exc:
+        typer.echo(f"Erro fatal de banco de dados: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    finally:
+        close_pool()
+
+    label = "trancada" if updated.status == "locked" else "ativa"
+    typer.echo(f"Situação do aluno {updated.registration} alterada para {label}.")
 
 
 def format_sync_report(target_dir: str, report: SyncReport) -> str:

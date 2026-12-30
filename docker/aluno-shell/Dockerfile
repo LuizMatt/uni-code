@@ -14,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && groupadd -g 1000 aluno \
     && useradd -m -u 1000 -g 1000 -d /home/aluno -s /bin/bash aluno
 
-COPY pyproject.toml CLAUDE.md /opt/unicode/
+COPY pyproject.toml README.md /opt/unicode/
 COPY src/ /opt/unicode/src/
 
 RUN pip install --no-cache-dir /opt/unicode "pytest>=8.3.0" \

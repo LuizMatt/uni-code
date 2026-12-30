@@ -3,7 +3,7 @@ from datetime import datetime
 
 from unicode.models.assignment import AssignmentState
 from unicode.models.attempt import AttemptStatus
-from unicode.models.student import Student
+from unicode.models.student import Student, StudentStatus
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +52,7 @@ class StudentGradesSummary:
     class_group: str | None
     grades_by_unit: dict[str, float]
     total_points: float
+    status: StudentStatus = "active"
 
 
 @dataclass(frozen=True, slots=True)

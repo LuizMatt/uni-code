@@ -41,7 +41,7 @@ Nomes em inglês. A tabela a seguir mapeia os termos do CLAUDE.md:
 
 | Conceito (CLAUDE.md) | Tabela | Observações |
 |---|---|---|
-| aluno | `students` | PK `registration TEXT` (preserva zeros à esquerda, sem espaços nas pontas); `email CITEXT UNIQUE` |
+| aluno | `students` | PK `registration TEXT` (preserva zeros à esquerda, sem espaços nas pontas); `email CITEXT UNIQUE`; `status TEXT` (`'active'`/`'locked'`, default `'active'`) |
 | unidade | `units` | `opens_at`/`closes_at` reservados para o futuro |
 | questão | `questions` | `slug UNIQUE`; `UNIQUE (id, unit_id)` para a FK composta |
 | sorteio | `assignments` | `state`: `pending`/`passed`/`exhausted`/`replaced`; `points` 0 ou 0.5 |

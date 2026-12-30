@@ -19,6 +19,7 @@ from unicode.daemon.protocol import (
     serialize_student_feedback,
 )
 from unicode.db import DictConnection, transaction
+from unicode.models.session import Session
 from unicode.sandbox.runner import SandboxRunner
 from unicode.services.assignments import (
     AssignmentError,
@@ -78,8 +79,15 @@ def dispatch_request(
     cfg = settings if settings is not None else get_settings()
 
     try:
+        auth_err: SessionAuthError | None = None
+        session: Session | None = None
         with transaction(pool) as conn:
-            session = authenticate_session(conn, req.token)
+            try:
+                session = authenticate_session(conn, req.token)
+            except SessionAuthError as exc:
+                auth_err = exc
+        if auth_err is not None or session is None:
+            raise auth_err or SessionAuthError("sessão inválida ou expirada")
 
         registration = session.student_registration
 

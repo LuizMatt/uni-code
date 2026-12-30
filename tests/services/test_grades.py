@@ -347,3 +347,48 @@ def test_get_unit_detail_report_raises_when_unit_missing() -> None:
     conn = FakeGradeConn([FakeGradeCursor(one=None)])
     with pytest.raises(GradeReportError, match="Unidade 'unit-99' não encontrada"):
         get_unit_detail_report(conn, "unit-99")  # type: ignore[arg-type]
+
+
+def test_grades_queries_include_and_normalize_student_status() -> None:
+    now = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
+    conn_summary = FakeGradeConn(
+        [
+            FakeGradeCursor(
+                many=[
+                    {
+                        "registration": "202601099",
+                        "email": "marcos.lima@aluno.dev",
+                        "name": "Marcos Lima",
+                        "class_group": "TURMA-B",
+                        "status": "locked",
+                    }
+                ]
+            ),
+            FakeGradeCursor(many=[]),
+        ]
+    )
+    summaries = list_student_grades_summary(conn_summary)  # type: ignore[arg-type]
+    assert len(summaries) == 1
+    assert summaries[0].status == "locked"
+    assert "status" in conn_summary.queries[0][0]
+
+    conn_detail = FakeGradeConn(
+        [
+            FakeGradeCursor(
+                one={
+                    "registration": "202601099",
+                    "email": "marcos.lima@aluno.dev",
+                    "name": "Marcos Lima",
+                    "class_group": "TURMA-B",
+                    "status": "locked",
+                    "created_at": now,
+                }
+            ),
+            FakeGradeCursor(many=[]),
+            FakeGradeCursor(many=[]),
+            FakeGradeCursor(many=[]),
+        ]
+    )
+    detail = get_student_detail_report(conn_detail, "202601099")  # type: ignore[arg-type]
+    assert detail.student.status == "locked"
+    assert "status" in conn_detail.queries[0][0]

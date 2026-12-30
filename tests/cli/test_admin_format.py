@@ -46,11 +46,25 @@ def test_format_student_list() -> None:
     ]
     output = format_student_list(students)
     assert "MATRÍCULA" in output
+    assert "SITUAÇÃO" in output
     assert "00050" in output
     assert "Alice" in output
+    assert "ativa" in output
     assert "-" in output
     assert "2 aluno(s)" in output
 
 
 def test_format_student_list_empty() -> None:
     assert format_student_list([]) == "Nenhum aluno encontrado."
+
+
+def test_format_student_list_displays_active_and_locked_status() -> None:
+    now = datetime.now(UTC)
+    students = [
+        Student("202601001", "lucas@aluno.dev", "Lucas", "TURMA-A", now, status="active"),
+        Student("202601099", "marcos@aluno.dev", "Marcos", "TURMA-B", now, status="locked"),
+    ]
+    output = format_student_list(students)
+    assert "SITUAÇÃO" in output
+    assert "ativa" in output
+    assert "trancada" in output

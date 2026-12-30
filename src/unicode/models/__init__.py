@@ -34,11 +34,13 @@ from unicode.models.question import (
 from unicode.models.sandbox import SandboxOutcome, SandboxResult
 from unicode.models.session import IssuedSession, Session
 from unicode.models.student import (
+    VALID_STUDENT_STATUSES,
     ImportReport,
     ParseResult,
     RowIssue,
     Student,
     StudentRow,
+    StudentStatus,
 )
 
 __all__ = [
@@ -70,10 +72,12 @@ __all__ = [
     "StudentFeedback",
     "StudentGradesSummary",
     "StudentRow",
+    "StudentStatus",
     "StudentUnitGrade",
     "SubmissionResult",
     "SyncReport",
     "UnitDefinition",
     "UnitDetailReport",
     "UnitSummary",
+    "VALID_STUDENT_STATUSES",
 ]

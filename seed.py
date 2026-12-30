@@ -6,14 +6,16 @@ import psycopg
 
 from unicode.config import get_settings
 from unicode.db import close_pool, get_pool
+from unicode.models.student import StudentStatus
 from unicode.services.assignments import draw_assignments
 from unicode.services.questions import scan_and_validate_questions_dir, sync_questions
 
-STUDENTS = [
-    ("202601001", "lucas.silva@aluno.dev", "Lucas Silva", "TURMA-A"),
-    ("202601002", "beatriz.mendes@aluno.dev", "Beatriz Mendes", "TURMA-A"),
-    ("202601003", "rodrigo.souza@aluno.dev", "Rodrigo Souza", "TURMA-A"),
-    ("202601004", "camila.rocha@aluno.dev", "Camila Rocha", "TURMA-B"),
+STUDENTS: list[tuple[str, str, str, str, StudentStatus]] = [
+    ("202601001", "lucas.silva@aluno.dev", "Lucas Silva", "TURMA-A", "active"),
+    ("202601002", "beatriz.mendes@aluno.dev", "Beatriz Mendes", "TURMA-A", "active"),
+    ("202601003", "rodrigo.souza@aluno.dev", "Rodrigo Souza", "TURMA-A", "active"),
+    ("202601004", "camila.rocha@aluno.dev", "Camila Rocha", "TURMA-B", "active"),
+    ("202601099", "marcos.lima@aluno.dev", "Marcos Lima", "TURMA-B", "locked"),
 ]
 
 
@@ -42,15 +44,18 @@ def run_seed(*, reset: bool = False) -> None:
         sync_questions(conn, catalog)
 
         print("[2/4] Cadastrando alunos de teste...")
-        for reg, email, name, turma in STUDENTS:
+        for reg, email, name, turma, st_status in STUDENTS:
             conn.execute(
                 """
-                INSERT INTO students (registration, email, name, class_group)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO students (registration, email, name, class_group, status)
+                VALUES (%s, %s, %s, %s, %s)
                 ON CONFLICT (registration) DO UPDATE
-                SET email = EXCLUDED.email, name = EXCLUDED.name, class_group = EXCLUDED.class_group
+                SET email = EXCLUDED.email,
+                    name = EXCLUDED.name,
+                    class_group = EXCLUDED.class_group,
+                    status = EXCLUDED.status
                 """,
-                (reg, email, name, turma),
+                (reg, email, name, turma, st_status),
             )
 
         print("[3/4] Sorteando questões (assignments) para alunos de teste...")
