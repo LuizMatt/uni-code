@@ -57,7 +57,13 @@ class FakeRunner:
     def __init__(self, result: SandboxResult) -> None:
         self.result = result
 
-    def run(self, code: str, test_eval_path: Path) -> SandboxResult:
+    def run(
+        self,
+        code: str,
+        test_eval_path: Path,
+        *,
+        timeout_seconds: int | None = None,
+    ) -> SandboxResult:
         return self.result
 
 

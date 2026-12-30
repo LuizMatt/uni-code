@@ -2,6 +2,7 @@ import ast
 import json
 import re
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
 from uuid import uuid4
@@ -9,16 +10,26 @@ from uuid import uuid4
 from unicode.config import Settings, get_settings
 from unicode.models.sandbox import SandboxResult
 
+_SANDBOX_SHM_SIZE = "4m"
+_MAX_DIAGNOSTIC_OUTPUT_CHARS = 65_536
+_TRUNCATION_SUFFIX = "\n... [saída truncada]"
+
 _ERROR_TYPE_RE = re.compile(
     r"\b(SyntaxError|IndentationError|TabError|ImportError|ModuleNotFoundError|"
-    r"NameError|TypeError|MemoryError|RecursionError|OSError|PermissionError)\b"
+    r"NameError|TypeError|RecursionError|OSError|PermissionError)\b"
 )
 
 
 class SandboxRunner(Protocol):
     """Protocol for isolated test execution engines."""
 
-    def run(self, code: str, test_eval_path: Path) -> SandboxResult: ...
+    def run(
+        self,
+        code: str,
+        test_eval_path: Path,
+        *,
+        timeout_seconds: int | None = None,
+    ) -> SandboxResult: ...
 
 
 def extract_expected_test_names(test_eval_source: str) -> set[str]:
@@ -37,6 +48,15 @@ def extract_expected_test_names(test_eval_source: str) -> set[str]:
                 ) and item.name.startswith("test_"):
                     expected.add(item.name)
     return expected
+
+
+def _truncate_output(text: str, max_chars: int = _MAX_DIAGNOSTIC_OUTPUT_CHARS) -> str:
+    if len(text) <= max_chars:
+        return text
+    if max_chars <= len(_TRUNCATION_SUFFIX):
+        return text[:max_chars]
+    keep = max_chars - len(_TRUNCATION_SUFFIX)
+    return f"{text[:keep]}{_TRUNCATION_SUFFIX}"
 
 
 def _build_docker_run_cmd(
@@ -69,6 +89,8 @@ def _build_docker_run_cmd(
         f"{settings.sandbox_memory_mb}m",
         "--cpus",
         str(settings.sandbox_cpus),
+        "--shm-size",
+        _SANDBOX_SHM_SIZE,
         "--tmpfs",
         "/run/eval:rw,noexec,nosuid,size=4m,mode=0700,uid=10001,gid=10001",
         "--tmpfs",
@@ -77,6 +99,22 @@ def _build_docker_run_cmd(
         "/tmp:rw,noexec,nosuid,size=16m,mode=1777",
         settings.sandbox_image,
     ]
+
+
+def _inspect_container_oom_killed(container_name: str) -> bool:
+    try:
+        proc = subprocess.run(
+            ["docker", "inspect", "--format", "{{.State.OOMKilled}}", container_name],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+            check=False,
+        )
+    except Exception:
+        return False
+    return proc.returncode == 0 and proc.stdout.strip().lower() == "true"
 
 
 def _extract_error_category(text: str, default: str = "ExecutionError") -> str:
@@ -90,12 +128,13 @@ def _extract_base_test_name(nodeid: str) -> str:
     return nodeid.split("[", 1)[0].split("::")[-1].strip()
 
 
-def _parse_container_execution(
+def _parse_container_execution_raw(
     *,
     returncode: int,
     stdout: str,
     stderr: str,
     expected_test_names: set[str] | None = None,
+    oom_killed: bool = False,
 ) -> SandboxResult:
     if returncode == 137:
         diag = f"Container finalizado por limite de memória (exit 137).\n{stderr}".strip()
@@ -114,13 +153,13 @@ def _parse_container_execution(
 
     if not isinstance(envelope, dict):
         combined = f"returncode={returncode}\nstdout={stdout}\nstderr={stderr}".strip()
-        if "MemoryError" in combined:
+        if oom_killed:
             return SandboxResult(
                 outcome="oom",
                 tests_total=0,
                 tests_passed=0,
                 error_category="MemoryError",
-                diagnostic_output=combined,
+                diagnostic_output=combined or "Estouro de memória detectado na sandbox.",
             )
         return SandboxResult(
             outcome="error",
@@ -130,7 +169,7 @@ def _parse_container_execution(
             diagnostic_output=combined,
         )
 
-    if bool(envelope.get("timed_out")):
+    if bool(envelope.get("timed_out")) and not oom_killed:
         diag = (
             f"Tempo limite excedido.\n{envelope.get('stdout', '')}\n{envelope.get('stderr', '')}"
         ).strip()
@@ -148,7 +187,7 @@ def _parse_container_execution(
     inner_stderr = str(envelope.get("stderr", ""))
     combined_out = f"{inner_stdout}\n{inner_stderr}".strip()
 
-    if inner_exit in (-9, 137) or worker_exit in (-9, 137) or "MemoryError" in combined_out:
+    if oom_killed or inner_exit in (-9, 137) or worker_exit in (-9, 137):
         return SandboxResult(
             outcome="oom",
             tests_total=0,
@@ -176,14 +215,6 @@ def _parse_container_execution(
         longreprs = "\n".join(str(c.get("longrepr", "")) for c in failed_collectors).strip()
         diag = f"{longreprs}\n{combined_out}".strip()
         category = _extract_error_category(diag, default="CollectionError")
-        if category == "MemoryError":
-            return SandboxResult(
-                outcome="oom",
-                tests_total=0,
-                tests_passed=0,
-                error_category="MemoryError",
-                diagnostic_output=diag,
-            )
         return SandboxResult(
             outcome="error",
             tests_total=0,
@@ -259,20 +290,45 @@ def _parse_container_execution(
     )
 
 
+def _parse_container_execution(
+    *,
+    returncode: int,
+    stdout: str,
+    stderr: str,
+    expected_test_names: set[str] | None = None,
+    oom_killed: bool = False,
+) -> SandboxResult:
+    raw = _parse_container_execution_raw(
+        returncode=returncode,
+        stdout=stdout,
+        stderr=stderr,
+        expected_test_names=expected_test_names,
+        oom_killed=oom_killed,
+    )
+    return replace(raw, diagnostic_output=_truncate_output(raw.diagnostic_output))
+
+
 def run_in_sandbox(
     code: str,
     test_eval_path: Path,
     *,
     settings: Settings | None = None,
+    timeout_seconds: int | None = None,
 ) -> SandboxResult:
     """Run student code against `test_eval_path` inside an ephemeral hardened container."""
     if not test_eval_path.exists() or not test_eval_path.is_file():
         raise FileNotFoundError(f"arquivo de testes não encontrado: {test_eval_path}")
 
+    cfg = settings or get_settings()
+    effective_timeout = (
+        timeout_seconds if timeout_seconds is not None else cfg.sandbox_timeout_seconds
+    )
+    if isinstance(effective_timeout, bool) or effective_timeout <= 0:
+        raise ValueError(f"timeout_seconds inválido para execução na sandbox: {effective_timeout}")
+
     test_eval_code = test_eval_path.read_text(encoding="utf-8")
     expected_tests = extract_expected_test_names(test_eval_code)
 
-    cfg = settings or get_settings()
     container_name = f"unicode-sbx-{uuid4().hex}"
     cmd = _build_docker_run_cmd(
         container_name=container_name,
@@ -282,11 +338,12 @@ def run_in_sandbox(
         {
             "solution_code": code,
             "test_eval_code": test_eval_code,
-            "timeout_seconds": cfg.sandbox_timeout_seconds,
+            "timeout_seconds": effective_timeout,
         },
         ensure_ascii=False,
     )
-    host_timeout = cfg.sandbox_timeout_seconds + 3
+    host_timeout = effective_timeout + 3
+    oom_killed = False
 
     try:
         proc = subprocess.run(
@@ -299,6 +356,7 @@ def run_in_sandbox(
             timeout=host_timeout,
             check=False,
         )
+        oom_killed = _inspect_container_oom_killed(container_name)
     except subprocess.TimeoutExpired:
         return SandboxResult(
             outcome="timeout",
@@ -306,7 +364,7 @@ def run_in_sandbox(
             tests_passed=0,
             error_category="TimeoutError",
             diagnostic_output=(
-                f"Execução excedeu o tempo máximo de {cfg.sandbox_timeout_seconds}s."
+                f"Execução excedeu o tempo máximo de {effective_timeout}s."
             ),
         )
     finally:
@@ -328,6 +386,7 @@ def run_in_sandbox(
         stdout=proc.stdout,
         stderr=proc.stderr,
         expected_test_names=expected_tests,
+        oom_killed=oom_killed,
     )
 
 
@@ -337,5 +396,16 @@ class DockerSandboxRunner:
     def __init__(self, settings: Settings | None = None) -> None:
         self._settings = settings
 
-    def run(self, code: str, test_eval_path: Path) -> SandboxResult:
-        return run_in_sandbox(code, test_eval_path, settings=self._settings)
+    def run(
+        self,
+        code: str,
+        test_eval_path: Path,
+        *,
+        timeout_seconds: int | None = None,
+    ) -> SandboxResult:
+        return run_in_sandbox(
+            code,
+            test_eval_path,
+            settings=self._settings,
+            timeout_seconds=timeout_seconds,
+        )

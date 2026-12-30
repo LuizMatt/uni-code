@@ -77,14 +77,14 @@ Uma questão é composta **obrigatoriamente** por 4 arquivos:
 ```yaml
 title: Soma de Dois Números
 active: true
-timeout_seconds: 3
+# timeout_seconds: 10  # Opcional (omite ou null para herdar UNICODE_SANDBOX_TIMEOUT_SECONDS)
 ```
 
 | Campo | Tipo | Padrão | Descrição |
 |---|---|---|---|
 | `title` | `string` | *(obrigatório)* | Título descritivo da questão exibido na interface e listagens. |
 | `active` | `boolean` | `true` | Se `true`, a questão está ativa para sorteio. Se `false`, permanece inativa. |
-| `timeout_seconds` | `integer` | `3` | Tempo limite máximo (em segundos) concedido para a execução dos testes de avaliação no container. |
+| `timeout_seconds` | `integer \| null` | `null` (omitido) | Tempo limite opcional (em segundos, deve ser `> 0` quando definido). Quando omitido ou `null`, herda `UNICODE_SANDBOX_TIMEOUT_SECONDS` (`10` s por padrão). |
 
 ### 4.2. `README.md` (Enunciado do Problema)
 

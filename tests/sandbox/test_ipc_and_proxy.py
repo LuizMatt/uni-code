@@ -290,3 +290,18 @@ def test_student_worker_imports_ipc_under_python_isolated_mode() -> None:
     assert proc.returncode != 0
     assert "ModuleNotFoundError" not in proc.stderr
     assert "IndexError" in proc.stderr or "ValueError" in proc.stderr
+
+
+def test_sandbox_entry_drain_stream_caps_at_64kb_and_drains_remaining_input() -> None:
+    import io
+
+    entry = _load_sandbox_module("sandbox_entry")
+    assert entry.MAX_STREAM_CHARS == 65_536
+
+    massive = io.StringIO("A" * 200_000)
+    sink: list[str] = []
+    entry._drain_stream(massive, sink)
+
+    captured = "".join(sink)
+    assert len(captured) == 65_536
+    assert massive.closed

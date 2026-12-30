@@ -18,7 +18,7 @@ class QuestionDefinition:
     unit_code: str
     title: str
     active: bool = True
-    timeout_seconds: int = 3
+    timeout_seconds: int | None = None
     dir_path: Path = field(default_factory=Path)
 
 

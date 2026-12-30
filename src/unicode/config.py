@@ -38,9 +38,9 @@ class Settings(BaseSettings):
     admin_password: str = "change-me-in-prod"
     web_dist_dir: Path = Path("web/dist")
     sandbox_image: str = "unicode-sandbox"
-    sandbox_timeout_seconds: int = 5
+    sandbox_timeout_seconds: int = 10
     sandbox_memory_mb: int = 256
-    sandbox_cpus: float = 0.5
+    sandbox_cpus: float = 1.0
     sandbox_pids_limit: int = 64
 
 

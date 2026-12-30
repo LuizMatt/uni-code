@@ -25,7 +25,7 @@ def test_question_definition_immutability_and_defaults() -> None:
     q = QuestionDefinition(slug="soma", unit_code="unit-01", title="Soma")
     assert q.slug == "soma"
     assert q.active is True
-    assert q.timeout_seconds == 3
+    assert q.timeout_seconds is None
     assert q.dir_path == Path()
     with pytest.raises(FrozenInstanceError):
         q.active = False  # type: ignore[misc]
