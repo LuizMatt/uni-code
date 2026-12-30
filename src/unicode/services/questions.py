@@ -30,6 +30,41 @@ def _parse_iso_datetime(value: Any) -> datetime | None:
     raise ValueError(f"tipo de data inesperado: {type(value).__name__}")
 
 
+def parse_optional_timeout_seconds(raw_value: Any) -> int | None:
+    """Validate optional positive integer `timeout_seconds` from `question.yaml`."""
+    if raw_value is None:
+        return None
+    if isinstance(raw_value, (bool, float)):
+        raise ValueError(f"timeout_seconds inválido: {raw_value}")
+    if isinstance(raw_value, int):
+        timeout_sec = raw_value
+    elif isinstance(raw_value, str) and raw_value.strip():
+        try:
+            timeout_sec = int(raw_value.strip())
+        except ValueError as exc:
+            raise ValueError(f"timeout_seconds inválido: {raw_value}") from exc
+    else:
+        raise ValueError(f"timeout_seconds inválido: {raw_value}")
+
+    if timeout_sec <= 0:
+        raise ValueError(f"timeout_seconds deve ser maior que zero: {raw_value}")
+    return timeout_sec
+
+
+def read_question_timeout(question_dir: Path) -> int | None:
+    """Read optional `timeout_seconds` from `question_dir / 'question.yaml'` if present."""
+    q_yaml = question_dir / "question.yaml"
+    if not q_yaml.exists() or not q_yaml.is_file():
+        return None
+    try:
+        raw_q = yaml.safe_load(q_yaml.read_text(encoding="utf-8")) or {}
+    except Exception as exc:
+        raise ValueError(f"YAML inválido em question.yaml: {exc}") from exc
+    if not isinstance(raw_q, dict):
+        raise ValueError("conteúdo do question.yaml deve ser um mapeamento/dicionário")
+    return parse_optional_timeout_seconds(raw_q.get("timeout_seconds"))
+
+
 def scan_and_validate_questions_dir(root_dir: Path) -> ScanResult:
     issues: list[QuestionIssue] = []
     units: list[UnitDefinition] = []
@@ -165,16 +200,10 @@ def scan_and_validate_questions_dir(root_dir: Path) -> ScanResult:
                 continue
 
             active = bool(raw_q.get("active", True))
-            raw_timeout = raw_q.get("timeout_seconds", 3)
             try:
-                timeout_sec = int(raw_timeout)
-            except (ValueError, TypeError):
-                issues.append(
-                    QuestionIssue(
-                        path=q_yaml,
-                        message=f"timeout_seconds inválido: {raw_timeout}",
-                    )
-                )
+                timeout_sec = parse_optional_timeout_seconds(raw_q.get("timeout_seconds"))
+            except ValueError as exc:
+                issues.append(QuestionIssue(path=q_yaml, message=str(exc)))
                 continue
 
             missing_files = [f for f in _REQUIRED_QUESTION_FILES if not (q_dir / f).exists()]
