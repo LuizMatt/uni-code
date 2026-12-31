@@ -20,7 +20,7 @@ COPY src/ /opt/unicode/src/
 RUN pip install --no-cache-dir /opt/unicode "pytest>=8.3.0" \
     && rm -rf /opt/unicode
 
-RUN printf '\necho "Bem-vindo ao UniCode! Comandos disponíveis:"\necho "  unicode start <unidade>   - Sorteia ou recupera suas questões da unidade"\necho "  unicode status            - Mostra questões, tentativas e pontuação"\necho "  unicode test [questao]    - Roda os exemplos públicos localmente (sem gastar tentativa)"\necho "  unicode submit [questao]  - Submete solution.py para avaliação oficial (gasta 1 tentativa)"\necho ""\n' >> /etc/bash.bashrc
+RUN printf '\necho "Bem-vindo ao UniCode! Comandos disponíveis:"\necho "  unicode start <unidade>   - Sorteia ou recupera suas questões da unidade"\necho "  unicode status            - Mostra questões, tentativas e pontuação"\necho "  unicode view [questao]    - Exibe o enunciado da questão sorteada"\necho "  unicode test [questao]    - Roda os exemplos públicos localmente (sem gastar tentativa)"\necho "  unicode submit [questao]  - Submete solution.py para avaliação oficial (gasta 1 tentativa)"\necho ""\n' >> /etc/bash.bashrc
 
 WORKDIR /home/aluno
 USER 1000:1000

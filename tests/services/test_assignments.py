@@ -15,9 +15,11 @@ from unicode.models import Assignment
 from unicode.services.assignments import (
     InsufficientQuestionsError,
     NoActiveAssignmentsError,
+    QuestionStatementNotFoundError,
     StudentNotFoundError,
     UnitNotFoundError,
     draw_assignments,
+    get_student_question_view,
     list_active_assignments,
     reset_assignments,
 )
@@ -578,6 +580,72 @@ def test_ensure_student_workspace_creates_base_dir_and_preserves_edits(tmp_path:
     # Calling ensure_student_workspace again on re-login keeps student's edited solution.py
     ensure_student_workspace(ws_dir, q_dir, "0020261", [assignment])
     assert "return a + b" in sol_file.read_text(encoding="utf-8")
+
+
+def test_get_student_question_view_returns_drawn_statement_and_blocks_undrawn(
+    tmp_path: Path,
+) -> None:
+    q_root = tmp_path / "questions"
+    for idx in range(1, 6):
+        q_dir = q_root / "unit-01" / f"q0{idx}"
+        q_dir.mkdir(parents=True)
+        (q_dir / "README.md").write_text(
+            f"# Questão {idx}\n\nResolva a questão q0{idx}.\n",
+            encoding="utf-8",
+        )
+        (q_dir / "test_eval.py").write_text("SECRET_TEST = True\n", encoding="utf-8")
+
+    conn = FakeAssignmentConn()
+    draw = draw_assignments(conn, "2026001", "unit-01")  # type: ignore[arg-type]
+    drawn_slugs = {a.question_slug for a in draw.assignments}
+    target_slug = draw.assignments[0].question_slug
+    other_drawn_slug = draw.assignments[1].question_slug
+    undrawn_slug = next(
+        f"q0{idx}" for idx in range(1, 6) if f"q0{idx}" not in drawn_slugs
+    )
+
+    view = get_student_question_view(
+        conn,  # type: ignore[arg-type]
+        "2026001",
+        target_slug,
+        questions_dir=q_root,
+    )
+    assert view.status.unit_code == "unit-01"
+    assert view.status.question_slug == target_slug
+    assert f"Resolva a questão {target_slug}." in view.statement
+    assert "SECRET_TEST" not in view.statement
+
+    with pytest.raises(NoActiveAssignmentsError):
+        get_student_question_view(
+            conn,  # type: ignore[arg-type]
+            "2026001",
+            undrawn_slug,
+            questions_dir=q_root,
+        )
+
+    (q_root / "unit-01" / target_slug / "README.md").unlink()
+    with pytest.raises(QuestionStatementNotFoundError):
+        get_student_question_view(
+            conn,  # type: ignore[arg-type]
+            "2026001",
+            target_slug,
+            unit_code="unit-01",
+            questions_dir=q_root,
+        )
+
+    reset_assignments(
+        conn,  # type: ignore[arg-type]
+        "2026001",
+        "unit-01",
+        question_slug=other_drawn_slug,
+    )
+    with pytest.raises(NoActiveAssignmentsError):
+        get_student_question_view(
+            conn,  # type: ignore[arg-type]
+            "2026001",
+            other_drawn_slug,
+            questions_dir=q_root,
+        )
 
 
 @pytest.mark.db

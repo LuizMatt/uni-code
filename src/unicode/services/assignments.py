@@ -13,6 +13,7 @@ from unicode.models.assignment import (
     AssignmentState,
     DrawResult,
     QuestionStatus,
+    QuestionView,
     ResetResult,
 )
 
@@ -39,6 +40,10 @@ class InsufficientQuestionsError(AssignmentError):
 
 class NoActiveAssignmentsError(AssignmentError):
     """Raised when attempting to reset a student with no active assignments."""
+
+
+class QuestionStatementNotFoundError(AssignmentError):
+    """Raised when the statement README.md for a drawn question cannot be found."""
 
 
 def _get_student_and_unit(
@@ -447,6 +452,41 @@ def get_student_status(
             )
         )
     return result
+
+
+def get_student_question_view(
+    conn: DictConnection,
+    registration: str,
+    question_slug: str,
+    *,
+    unit_code: str | None = None,
+    questions_dir: Path,
+) -> QuestionView:
+    """Return active question status and README.md statement for a drawn question."""
+    statuses = get_student_status(conn, registration, unit_code=unit_code)
+    match = next((s for s in statuses if s.question_slug == question_slug), None)
+    if match is None:
+        if unit_code is not None:
+            raise NoActiveAssignmentsError(
+                f"questão '{question_slug}' não faz parte do sorteio ativo "
+                f"do aluno '{registration}' na unidade '{unit_code}'"
+            )
+        raise NoActiveAssignmentsError(
+            f"questão '{question_slug}' não faz parte de nenhum sorteio ativo "
+            f"do aluno '{registration}'"
+        )
+
+    base_dir = questions_dir.resolve()
+    readme_path = (base_dir / match.unit_code / match.question_slug / "README.md").resolve()
+    if not readme_path.is_relative_to(base_dir) or not readme_path.is_file():
+        raise QuestionStatementNotFoundError(
+            f"enunciado não encontrado para '{match.unit_code}/{match.question_slug}'"
+        )
+
+    return QuestionView(
+        status=match,
+        statement=readme_path.read_text(encoding="utf-8"),
+    )
 
 
 def resolve_student_question_unit(

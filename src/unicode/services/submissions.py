@@ -17,9 +17,10 @@ from unicode.models.attempt import (
     StudentFeedback,
     SubmissionResult,
 )
+from unicode.models.question import SLUG_RE
 from unicode.models.sandbox import SandboxResult
 from unicode.sandbox.runner import DockerSandboxRunner, SandboxRunner
-from unicode.services.questions import SLUG_RE, read_question_timeout
+from unicode.services.questions import read_question_timeout
 
 _MAX_ATTEMPTS = 3
 

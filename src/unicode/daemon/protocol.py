@@ -4,12 +4,12 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from unicode.models.assignment import AssignmentState, QuestionStatus
+from unicode.models.assignment import AssignmentState, QuestionStatus, QuestionView
 from unicode.models.attempt import FeedbackStatus, StudentFeedback
 
 MAX_MESSAGE_BYTES = 262_144
-DaemonAction = Literal["start", "status", "submit"]
-_VALID_ACTIONS: set[str] = {"start", "status", "submit"}
+DaemonAction = Literal["start", "status", "submit", "view"]
+_VALID_ACTIONS: set[str] = {"start", "status", "submit", "view"}
 
 
 def parse_endpoint(endpoint: str | Path) -> tuple[str, str | tuple[str, int]]:
@@ -151,6 +151,25 @@ def deserialize_question_status(data: dict[str, Any]) -> QuestionStatus:
         attempts_used=int(data["attempts_used"]),
         attempts_remaining=int(data["attempts_remaining"]),
     )
+
+
+def serialize_question_view(qv: QuestionView) -> dict[str, Any]:
+    return {
+        "question": serialize_question_status(qv.status),
+        "statement": qv.statement,
+    }
+
+
+def deserialize_question_view(data: dict[str, Any]) -> QuestionView:
+    raw_question = data.get("question")
+    statement = data.get("statement")
+    if not isinstance(raw_question, dict) or not isinstance(statement, str):
+        raise ProtocolError("resposta de visualização sem enunciado estruturado")
+    try:
+        status = deserialize_question_status(raw_question)
+    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+        raise ProtocolError("resposta de visualização sem enunciado estruturado") from exc
+    return QuestionView(status=status, statement=statement)
 
 
 def serialize_student_feedback(fb: StudentFeedback) -> dict[str, Any]:

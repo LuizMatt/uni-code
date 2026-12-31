@@ -10,12 +10,13 @@ from unicode.daemon.protocol import (
     DaemonResponse,
     ProtocolError,
     deserialize_question_status,
+    deserialize_question_view,
     deserialize_student_feedback,
     encode_request,
     parse_endpoint,
     parse_response_line,
 )
-from unicode.models.assignment import QuestionStatus
+from unicode.models.assignment import QuestionStatus, QuestionView
 from unicode.models.attempt import StudentFeedback
 
 
@@ -149,3 +150,26 @@ class DaemonClient:
         if not isinstance(fb_raw, dict):
             raise DaemonClientError("resposta de submissão sem feedback estruturado")
         return (resolved_unit, resolved_slug, deserialize_student_feedback(fb_raw))
+
+    def get_question_view(
+        self,
+        token: str,
+        question_slug: str,
+        *,
+        unit_code: str | None = None,
+    ) -> QuestionView:
+        resp = self.request(
+            token,
+            "view",
+            {
+                "unit_code": unit_code,
+                "question_slug": question_slug,
+            },
+        )
+        data = resp.data or {}
+        try:
+            return deserialize_question_view(data)
+        except ProtocolError as exc:
+            raise DaemonClientError(
+                "resposta de visualização sem enunciado estruturado"
+            ) from exc

@@ -16,6 +16,7 @@ from unicode.daemon.protocol import (
     parse_endpoint,
     parse_request_line,
     serialize_question_status,
+    serialize_question_view,
     serialize_student_feedback,
 )
 from unicode.db import DictConnection, transaction
@@ -24,9 +25,11 @@ from unicode.sandbox.runner import SandboxRunner
 from unicode.services.assignments import (
     AssignmentError,
     NoActiveAssignmentsError,
+    QuestionStatementNotFoundError,
     StudentNotFoundError,
     UnitNotFoundError,
     draw_assignments,
+    get_student_question_view,
     get_student_status,
     provision_workspace,
     resolve_student_question_unit,
@@ -191,6 +194,37 @@ def dispatch_request(
                 },
             )
 
+        if req.action == "view":
+            question_slug = str(req.payload.get("question_slug") or "").strip()
+            raw_unit = req.payload.get("unit_code")
+            unit_code_opt = str(raw_unit).strip() if raw_unit else None
+
+            if not question_slug:
+                return DaemonResponse(
+                    ok=False,
+                    error=DaemonErrorInfo(
+                        code="invalid_request",
+                        message="campo 'question_slug' é obrigatório",
+                    ),
+                )
+
+            question_slug = validate_identifier(question_slug, "question_slug")
+            if unit_code_opt is not None:
+                unit_code_opt = validate_identifier(unit_code_opt, "unit_code")
+
+            with transaction(pool) as conn:
+                view = get_student_question_view(
+                    conn,
+                    registration,
+                    question_slug,
+                    unit_code=unit_code_opt,
+                    questions_dir=cfg.questions_dir,
+                )
+            return DaemonResponse(
+                ok=True,
+                data=serialize_question_view(view),
+            )
+
         return DaemonResponse(
             ok=False,
             error=DaemonErrorInfo(code="invalid_request", message="ação desconhecida"),
@@ -206,6 +240,7 @@ def dispatch_request(
         NoActiveAssignmentsError,
         AssignmentNotFoundError,
         QuestionTestNotFoundError,
+        QuestionStatementNotFoundError,
     ) as exc:
         return DaemonResponse(
             ok=False,
