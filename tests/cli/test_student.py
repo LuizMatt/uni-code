@@ -1,3 +1,5 @@
+import os
+import subprocess
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -14,13 +16,15 @@ from typer.testing import CliRunner
 
 from tests.support import ROOT, TEST_DAEMON_URL, TEST_OWNER_URL
 from unicode.cli_student import (
+    LocalContextError,
     app,
     extract_readme_assert_blocks,
     resolve_local_question_files,
+    resolve_local_question_identity,
     run_local_public_examples,
 )
 from unicode.config import Settings
-from unicode.daemon.client import DaemonClient
+from unicode.daemon.client import DaemonClient, DaemonRemoteError
 from unicode.daemon.protocol import DaemonAction, DaemonRequest, DaemonResponse, encode_request
 from unicode.daemon.server import create_daemon_server, dispatch_request
 from unicode.db import DictConnection
@@ -29,6 +33,7 @@ from unicode.models import (
     Attempt,
     DrawResult,
     QuestionStatus,
+    QuestionView,
     Session,
     StudentFeedback,
     SubmissionResult,
@@ -184,6 +189,278 @@ def test_resolve_local_question_files_from_cwd_and_workspace(tmp_path: Path) -> 
     assert found_sol2 == sol
 
 
+def _create_workspace_escape_link(link_parent: Path, external_file: Path) -> Path:
+    """Create a symlink to external_file, falling back to an NTFS junction on Windows."""
+    direct_link = link_parent / external_file.name
+    try:
+        direct_link.symlink_to(external_file)
+        return direct_link
+    except OSError:
+        if os.name != "nt":
+            raise
+    junction_dir = link_parent / f"escape_{external_file.stem}"
+    if not junction_dir.exists():
+        proc = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(junction_dir), str(external_file.parent)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise OSError(f"mklink /J failed: {proc.stdout} {proc.stderr}")
+    return junction_dir / external_file.name
+
+
+def test_cli_rejects_traversal_and_separators_in_identifiers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ws = tmp_path / "workspace"
+    ws.mkdir()
+    monkeypatch.setenv("UNICODE_SESSION", "valid-tok")
+    monkeypatch.setenv("UNICODE_STUDENT_WORKSPACE_DIR", str(ws))
+    monkeypatch.chdir(ws)
+
+    called = False
+
+    def fail_request(
+        self: DaemonClient,
+        token: str,
+        action: DaemonAction,
+        payload: dict[str, Any],
+    ) -> DaemonResponse:
+        nonlocal called
+        called = True
+        raise AssertionError("DaemonClient.request should not be called")
+
+    monkeypatch.setattr(DaemonClient, "request", fail_request)
+
+    invalid_invocations = [
+        ["test", "../unit-01/soma-dois-numeros"],
+        ["test", "unit-01/soma-dois-numeros"],
+        ["test", ".."],
+        ["test", "soma-dois-numeros", "-u", "../unit-01"],
+        ["submit", "../unit-01/soma-dois-numeros"],
+        ["submit", "soma-dois-numeros", "-u", "../unit-01"],
+        ["start", "../unit-01"],
+        ["status", "-u", "../unit-01"],
+    ]
+
+    for args in invalid_invocations:
+        res = runner.invoke(app, args)
+        assert res.exit_code == 2, f"args={args}, code={res.exit_code}: {res.output}"
+        assert "inválido" in res.output.lower(), f"args={args}: {res.output}"
+        assert called is False
+
+
+def test_cli_confines_arquivo_and_links_to_student_workspace(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ws = tmp_path / "workspace"
+    q_dir = ws / "unit-01" / "soma-dois-numeros"
+    q_dir.mkdir(parents=True)
+    (q_dir / "README.md").write_text(
+        "# Soma\n\n```python\nassert soma(2, 3) == 5\n```\n",
+        encoding="utf-8",
+    )
+    (q_dir / "solution.py").write_text(
+        "def soma(a: int, b: int) -> int:\n    return 0\n",
+        encoding="utf-8",
+    )
+    draft = ws / "rascunho.py"
+    draft.write_text(
+        "def soma(a: int, b: int) -> int:\n    return a + b\n",
+        encoding="utf-8",
+    )
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret_file = outside / "secret.py"
+    secret_file.write_text("SECRET_TOKEN = 'LEAKED_SECRET_VALUE'\n", encoding="utf-8")
+    missing_external = outside / "does_not_exist.py"
+
+    monkeypatch.setenv("UNICODE_SESSION", "valid-tok")
+    monkeypatch.setenv("UNICODE_STUDENT_WORKSPACE_DIR", str(ws))
+    monkeypatch.chdir(ws)
+
+    called = False
+
+    def fail_request(
+        self: DaemonClient,
+        token: str,
+        action: DaemonAction,
+        payload: dict[str, Any],
+    ) -> DaemonResponse:
+        nonlocal called
+        called = True
+        raise AssertionError("DaemonClient.request should not be called")
+
+    monkeypatch.setattr(DaemonClient, "request", fail_request)
+
+    # 1. Direct external path (existing and non-existing)
+    for external_target in (secret_file, missing_external):
+        for cmd in (
+            ["submit", "soma-dois-numeros", "-u", "unit-01", "--arquivo", str(external_target)],
+            ["test", "soma-dois-numeros", "-u", "unit-01", "--arquivo", str(external_target)],
+        ):
+            res = runner.invoke(app, cmd)
+            assert res.exit_code == 2, f"cmd={cmd}, output={res.output}"
+            assert "fora da pasta de trabalho" in res.output.lower()
+            assert "LEAKED_SECRET_VALUE" not in res.output
+            assert called is False
+
+    # 2. Relative traversal via --arquivo
+    for cmd in (
+        ["submit", "soma-dois-numeros", "-u", "unit-01", "--arquivo", "../outside/secret.py"],
+        ["test", "soma-dois-numeros", "-u", "unit-01", "--arquivo", "../outside/secret.py"],
+    ):
+        res = runner.invoke(app, cmd)
+        assert res.exit_code == 2, f"cmd={cmd}, output={res.output}"
+        assert "fora da pasta de trabalho" in res.output.lower()
+        assert "LEAKED_SECRET_VALUE" not in res.output
+        assert called is False
+
+    # 3. Symlink or NTFS junction inside workspace pointing outside
+    escape_link = _create_workspace_escape_link(ws, secret_file)
+    for cmd in (
+        ["submit", "soma-dois-numeros", "-u", "unit-01", "--arquivo", str(escape_link)],
+        ["test", "soma-dois-numeros", "-u", "unit-01", "--arquivo", str(escape_link)],
+    ):
+        res = runner.invoke(app, cmd)
+        assert res.exit_code == 2, f"cmd={cmd}, output={res.output}"
+        assert "fora da pasta de trabalho" in res.output.lower()
+        assert "LEAKED_SECRET_VALUE" not in res.output
+        assert called is False
+
+    # 4. Valid --arquivo inside workspace succeeds for unicode test
+    res_ok = runner.invoke(
+        app,
+        ["test", "soma-dois-numeros", "-u", "unit-01", "--arquivo", "rascunho.py"],
+    )
+    assert res_ok.exit_code == 0, res_ok.output
+    assert "PASSOU" in res_ok.output
+
+
+def test_cli_arquivo_at_workspace_root_without_slug_exits_with_code_2(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ws = tmp_path / "workspace"
+    ws.mkdir()
+    (ws / "rascunho.py").write_text(
+        "def soma(a: int, b: int) -> int:\n    return a + b\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("UNICODE_SESSION", "valid-tok")
+    monkeypatch.setenv("UNICODE_STUDENT_WORKSPACE_DIR", str(ws))
+    monkeypatch.chdir(ws)
+
+    called = False
+
+    def fail_request(
+        self: DaemonClient,
+        token: str,
+        action: DaemonAction,
+        payload: dict[str, Any],
+    ) -> DaemonResponse:
+        nonlocal called
+        called = True
+        raise AssertionError("DaemonClient.request should not be called")
+
+    monkeypatch.setattr(DaemonClient, "request", fail_request)
+
+    for cmd in (
+        ["test", "--arquivo", "rascunho.py"],
+        ["submit", "--arquivo", "rascunho.py"],
+    ):
+        res = runner.invoke(app, cmd)
+        assert res.exit_code == 2, f"cmd={cmd}, output={res.output}"
+        assert "informe o slug da questão" in res.output.lower()
+        assert called is False
+
+
+def test_resolve_local_question_identity_validates_workspace_and_slugs(
+    tmp_path: Path,
+) -> None:
+    ws = tmp_path / "workspace"
+    q_dir = ws / "unit-01" / "fatorial"
+    q_dir.mkdir(parents=True)
+
+    # Explicit slug from workspace root
+    slug, unit = resolve_local_question_identity(
+        "fatorial",
+        None,
+        cwd=ws,
+        workspace_dir=ws,
+    )
+    assert (slug, unit) == ("fatorial", None)
+
+    # Omitted slug inside <ws>/unit-01/fatorial
+    slug2, unit2 = resolve_local_question_identity(
+        None,
+        None,
+        cwd=q_dir,
+        workspace_dir=ws,
+    )
+    assert (slug2, unit2) == ("fatorial", "unit-01")
+
+    # Invalid slug or unit rejected
+    with pytest.raises(LocalContextError, match="inválido"):
+        resolve_local_question_identity("../fatorial", None, cwd=ws, workspace_dir=ws)
+    with pytest.raises(LocalContextError, match="inválido"):
+        resolve_local_question_identity("fatorial", "../unit-01", cwd=ws, workspace_dir=ws)
+
+    # Omitted slug outside workspace rejected
+    outside_dir = tmp_path / "outside" / "unit-01" / "fatorial"
+    outside_dir.mkdir(parents=True)
+    with pytest.raises(LocalContextError):
+        resolve_local_question_identity(None, None, cwd=outside_dir, workspace_dir=ws)
+
+
+def test_run_local_public_examples_confines_links_to_workspace(
+    tmp_path: Path,
+) -> None:
+    ws = tmp_path / "workspace"
+    q_dir = ws / "unit-01" / "soma-dois-numeros"
+    q_dir.mkdir(parents=True)
+    sol = q_dir / "solution.py"
+    sol.write_text("def soma(a: int, b: int) -> int:\n    return a + b\n", encoding="utf-8")
+    readme = q_dir / "README.md"
+    readme.write_text("# Soma\n\n```python\nassert soma(1, 2) == 3\n```\n", encoding="utf-8")
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    ext_sol = outside / "ext_solution.py"
+    ext_sol.write_text("def soma(a: int, b: int) -> int:\n    return a + b\n", encoding="utf-8")
+    ext_readme = outside / "ext_README.md"
+    ext_readme.write_text("# Ext\n\n```python\nassert soma(1, 2) == 3\n```\n", encoding="utf-8")
+    ext_test = outside / "test_escape.py"
+    ext_test.write_text("def test_ext() -> None:\n    assert True\n", encoding="utf-8")
+
+    # Escape via solution.py link
+    escaped_sol = _create_workspace_escape_link(q_dir, ext_sol)
+    with pytest.raises(LocalContextError, match="fora da pasta de trabalho"):
+        run_local_public_examples(escaped_sol, readme, workspace_dir=ws)
+
+    # Escape via README.md link
+    escaped_readme = _create_workspace_escape_link(q_dir, ext_readme)
+    with pytest.raises(LocalContextError, match="fora da pasta de trabalho"):
+        run_local_public_examples(sol, escaped_readme, workspace_dir=ws)
+
+    # Escape via local test_*.py symlink (when file symlinks are supported)
+    test_link = q_dir / "test_escape.py"
+    try:
+        test_link.symlink_to(ext_test)
+    except OSError:
+        if os.name != "nt":
+            raise
+    else:
+        with pytest.raises(LocalContextError, match="fora da pasta de trabalho"):
+            run_local_public_examples(sol, readme, workspace_dir=ws)
+
+
 def test_cli_missing_session_token_exits_with_code_2(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -191,6 +468,111 @@ def test_cli_missing_session_token_exits_with_code_2(
     res = runner.invoke(app, ["status"])
     assert res.exit_code == 2
     assert "UNICODE_SESSION" in res.output
+
+
+def test_cli_view_command_displays_statement_and_enforces_rules(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ws = tmp_path / "workspace"
+    q_dir = ws / "unit-01" / "soma-dois-numeros"
+    q_dir.mkdir(parents=True)
+    monkeypatch.setenv("UNICODE_STUDENT_WORKSPACE_DIR", str(ws))
+    monkeypatch.chdir(ws)
+
+    # 1. --help lists view
+    res_help = runner.invoke(app, ["--help"])
+    assert res_help.exit_code == 0
+    assert "view" in res_help.output
+
+    # 2. Missing UNICODE_SESSION exits with code 2
+    monkeypatch.delenv("UNICODE_SESSION", raising=False)
+    res_no_tok = runner.invoke(app, ["view", "soma-dois-numeros"])
+    assert res_no_tok.exit_code == 2
+    assert "UNICODE_SESSION" in res_no_tok.output
+
+    # 3. Mocked DaemonClient.get_question_view with valid session
+    monkeypatch.setenv("UNICODE_SESSION", "valid-tok")
+    calls: list[tuple[str, str, str | None]] = []
+
+    def fake_get_question_view(
+        self: DaemonClient,
+        token: str,
+        question_slug: str,
+        *,
+        unit_code: str | None = None,
+    ) -> QuestionView:
+        calls.append((token, question_slug, unit_code))
+        if question_slug == "fatorial":
+            raise DaemonRemoteError(
+                "not_found",
+                "questão 'fatorial' não está sorteada para este aluno",
+            )
+        return QuestionView(
+            status=QuestionStatus(
+                unit_code=unit_code or "unit-01",
+                question_slug=question_slug,
+                question_title="Soma de Dois Números",
+                round=1,
+                state="pending",
+                points=Decimal("0.0"),
+                attempts_used=1,
+                attempts_remaining=2,
+            ),
+            statement="# Soma de Dois Números\n\nEscreva `soma(a, b)` retornando `a + b`.\n",
+        )
+
+    monkeypatch.setattr(DaemonClient, "get_question_view", fake_get_question_view)
+
+    # 3a. From workspace root with explicit slug, even without local README.md
+    assert not (q_dir / "README.md").exists()
+    res_ok = runner.invoke(app, ["view", "soma-dois-numeros"])
+    assert res_ok.exit_code == 0, res_ok.output
+    assert "unit-01 / soma-dois-numeros" in res_ok.output
+    assert "Soma de Dois Números" in res_ok.output
+    assert "pendente" in res_ok.output
+    assert "1/3 (restantes: 2)" in res_ok.output
+    assert "Escreva `soma(a, b)` retornando `a + b`." in res_ok.output
+    assert calls[0] == ("valid-tok", "soma-dois-numeros", None)
+
+    # 3b. No slug at workspace root exits with code 2 without calling daemon
+    calls_before = len(calls)
+    res_no_slug = runner.invoke(app, ["view"])
+    assert res_no_slug.exit_code == 2
+    assert len(calls) == calls_before
+
+    # 3c. No slug inside <ws>/unit-01/soma-dois-numeros infers slug + unit
+    monkeypatch.chdir(q_dir)
+    res_cwd = runner.invoke(app, ["view"])
+    assert res_cwd.exit_code == 0, res_cwd.output
+    assert "unit-01 / soma-dois-numeros" in res_cwd.output
+    assert calls[1] == ("valid-tok", "soma-dois-numeros", "unit-01")
+
+    # 3d. Traversal slug exits with code 2 without calling daemon
+    monkeypatch.chdir(ws)
+    calls_before_trav = len(calls)
+    res_trav = runner.invoke(app, ["view", "../unit-01/soma-dois-numeros"])
+    assert res_trav.exit_code == 2
+    assert "inválido" in res_trav.output.lower()
+    assert len(calls) == calls_before_trav
+
+    # 3e. Explicit valid -u unit-01 forwards unit_code to daemon
+    res_unit_ok = runner.invoke(app, ["view", "soma-dois-numeros", "-u", "unit-01"])
+    assert res_unit_ok.exit_code == 0, res_unit_ok.output
+    assert "unit-01 / soma-dois-numeros" in res_unit_ok.output
+    assert calls[2] == ("valid-tok", "soma-dois-numeros", "unit-01")
+
+    # 3f. Traversal -u ../unit-01 exits with code 2 without calling daemon
+    calls_before_bad_unit = len(calls)
+    res_unit_bad = runner.invoke(app, ["view", "soma-dois-numeros", "-u", "../unit-01"])
+    assert res_unit_bad.exit_code == 2
+    assert "inválido" in res_unit_bad.output.lower()
+    assert len(calls) == calls_before_bad_unit
+
+    # 3g. Undrawn question (not_found from daemon) exits with code 1 and prints error
+    res_not_found = runner.invoke(app, ["view", "fatorial"])
+    assert res_not_found.exit_code == 1
+    assert "não está sorteada" in res_not_found.output
 
 
 def test_student_cli_full_workflow_offline(
@@ -282,6 +664,19 @@ def test_student_cli_full_workflow_offline(
     def fake_resolve(_conn: Any, reg: str, slug: str) -> str:
         return "unit-01"
 
+    def fake_view(
+        _conn: Any,
+        reg: str,
+        slug: str,
+        *,
+        unit_code: str | None = None,
+        questions_dir: Path | None = None,
+    ) -> QuestionView:
+        return QuestionView(
+            status=statuses_by_slug[slug],
+            statement="# Soma de Dois Números\n\nEscreva `soma(a, b)`.\n",
+        )
+
     def fake_submit(
         reg: str,
         unit_code: str,
@@ -327,6 +722,7 @@ def test_student_cli_full_workflow_offline(
     monkeypatch.setattr(srv_mod, "authenticate_session", fake_auth)
     monkeypatch.setattr(srv_mod, "draw_assignments", fake_draw)
     monkeypatch.setattr(srv_mod, "get_student_status", fake_status)
+    monkeypatch.setattr(srv_mod, "get_student_question_view", fake_view)
     monkeypatch.setattr(srv_mod, "resolve_student_question_unit", fake_resolve)
     monkeypatch.setattr(srv_mod, "submit_solution", fake_submit)
 
@@ -366,6 +762,13 @@ def test_student_cli_full_workflow_offline(
     target_slug = "soma-dois-numeros"
     target_q_dir = student_ws / "unit-01" / target_slug
     assert (target_q_dir / "solution.py").exists()
+
+    # 1b. View drawn question statement via daemon
+    r_view = runner.invoke(app, ["view", target_slug])
+    assert r_view.exit_code == 0, r_view.output
+    assert f"unit-01 / {target_slug}" in r_view.output
+    assert "Soma de Dois Números" in r_view.output
+    assert "Escreva `soma(a, b)`." in r_view.output
 
     # 2. Local test on initial template fails (exit code 1) and consumes 0 attempts
     r_test_fail = runner.invoke(app, ["test", target_slug])
@@ -466,6 +869,17 @@ def test_student_cli_full_workflow_with_daemon(
         assert len(drawn_dirs) == 2
         target_q_dir = drawn_dirs[0]
         target_slug = target_q_dir.name
+
+        # 1b. View drawn question even when local README.md is deleted
+        (target_q_dir / "README.md").unlink()
+        r_view = runner.invoke(app, ["view", target_slug])
+        assert r_view.exit_code == 0, r_view.output
+        assert f"unit-01 / {target_slug}" in r_view.output
+        assert "#" in r_view.output
+
+        # Restore local README.md via idempotent unicode start for subsequent unicode test
+        r_restore = runner.invoke(app, ["start", "unit-01"])
+        assert r_restore.exit_code == 0
 
         # 2. Local test on initial template fails (exit code 1) and consumes 0 attempts
         r_test_fail = runner.invoke(app, ["test", target_slug])

@@ -17,8 +17,9 @@ from unicode.daemon.client import (
     DaemonConnectionError,
     DaemonRemoteError,
 )
-from unicode.models.assignment import QuestionStatus
+from unicode.models.assignment import QuestionStatus, QuestionView
 from unicode.models.attempt import StudentFeedback
+from unicode.models.question import SLUG_RE
 
 app = typer.Typer(
     name="unicode",
@@ -57,6 +58,120 @@ def _require_session_token() -> str:
     return token
 
 
+def _validate_cli_identifier(value: str, label: str) -> str:
+    cleaned = value.strip()
+    if not cleaned or not SLUG_RE.fullmatch(cleaned):
+        raise LocalContextError(
+            f"{label} inválido: '{value}' "
+            "(use apenas letras minúsculas, números e hifens)"
+        )
+    return cleaned
+
+
+def _resolve_workspace_root(workspace_dir: Path) -> Path:
+    return workspace_dir.resolve()
+
+
+def _ensure_file_within_workspace(
+    candidate: Path,
+    workspace_root: Path,
+    *,
+    display_path: Path | str | None = None,
+) -> Path:
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(workspace_root):
+        label = display_path if display_path is not None else candidate
+        raise LocalContextError(
+            f"caminho '{label}' está fora da pasta de trabalho do aluno"
+        )
+    if not resolved.exists() or not resolved.is_file():
+        label = display_path if display_path is not None else candidate
+        raise LocalContextError(f"arquivo '{label}' não encontrado")
+    return resolved
+
+
+def _infer_parent_unit(question_dir: Path, workspace_root: Path) -> str | None:
+    resolved_dir = question_dir.resolve()
+    if not resolved_dir.is_relative_to(workspace_root):
+        return None
+    rel = resolved_dir.relative_to(workspace_root)
+    if len(rel.parts) != 2:
+        return None
+    unit_name = rel.parts[0]
+    if unit_name == "_archive" or unit_name.startswith(".") or not SLUG_RE.fullmatch(unit_name):
+        return None
+    return unit_name
+
+
+def _find_confined_readme(
+    question_dir: Path,
+    workspace_root: Path,
+    *,
+    unit_code: str | None = None,
+    question_slug: str | None = None,
+) -> Path | None:
+    candidates: list[Path] = [question_dir / "README.md"]
+    if unit_code is not None and question_slug is not None:
+        fallback = workspace_root / unit_code / question_slug / "README.md"
+        if fallback != candidates[0]:
+            candidates.append(fallback)
+
+    for candidate in candidates:
+        resolved = candidate.resolve()
+        if not resolved.is_relative_to(workspace_root):
+            raise LocalContextError(
+                f"caminho '{candidate}' está fora da pasta de trabalho do aluno"
+            )
+        if resolved.exists() and resolved.is_file():
+            return resolved
+    return None
+
+
+def resolve_local_question_identity(
+    question_slug: str | None,
+    unit_code: str | None,
+    *,
+    cwd: Path,
+    workspace_dir: Path,
+) -> tuple[str, str | None]:
+    """Resolve and validate (question_slug, unit_code) from CLI arguments or workspace cwd."""
+    workspace_root = _resolve_workspace_root(workspace_dir)
+    validated_unit = (
+        _validate_cli_identifier(unit_code, "código da unidade")
+        if unit_code is not None
+        else None
+    )
+
+    if question_slug is not None:
+        validated_slug = _validate_cli_identifier(question_slug, "slug da questão")
+        if validated_unit is not None:
+            return (validated_slug, validated_unit)
+        resolved_cwd = cwd.resolve()
+        if resolved_cwd.is_relative_to(workspace_root):
+            rel = resolved_cwd.relative_to(workspace_root)
+            if len(rel.parts) == 2 and rel.parts[1] == validated_slug:
+                return (validated_slug, _infer_parent_unit(resolved_cwd, workspace_root))
+        return (validated_slug, None)
+
+    resolved_cwd = cwd.resolve()
+    if not resolved_cwd.is_relative_to(workspace_root):
+        raise LocalContextError(
+            "diretório atual está fora da pasta de trabalho do aluno; informe o slug da questão"
+        )
+    rel = resolved_cwd.relative_to(workspace_root)
+    if len(rel.parts) != 2:
+        raise LocalContextError(
+            "informe o slug da questão ou execute o comando dentro da pasta da questão"
+        )
+    inferred_unit = _infer_parent_unit(resolved_cwd, workspace_root)
+    if inferred_unit is None:
+        raise LocalContextError(
+            "informe o slug da questão ou execute o comando dentro da pasta da questão"
+        )
+    inferred_slug = _validate_cli_identifier(rel.parts[1], "slug da questão")
+    return (inferred_slug, validated_unit or inferred_unit)
+
+
 def resolve_local_question_files(
     question_slug: str | None,
     unit_code: str | None,
@@ -66,78 +181,135 @@ def resolve_local_question_files(
     workspace_dir: Path,
 ) -> tuple[str, str | None, Path, Path | None]:
     """Resolve (question_slug, unit_code, solution_path, readme_path) in student workspace."""
-    if file_path is not None:
-        if not file_path.exists() or not file_path.is_file():
-            raise LocalContextError(f"arquivo '{file_path}' não encontrado")
-        resolved_file = file_path.resolve()
-        inferred_slug = question_slug or resolved_file.parent.name
-        inferred_unit = unit_code
-        if inferred_unit is None and resolved_file.parent.parent != resolved_file.parent:
-            parent_name = resolved_file.parent.parent.name
-            if parent_name and not parent_name.startswith("."):
-                inferred_unit = parent_name
-        readme_candidate = resolved_file.parent / "README.md"
-        return (
-            inferred_slug,
-            inferred_unit,
-            resolved_file,
-            readme_candidate if readme_candidate.exists() else None,
-        )
+    workspace_root = _resolve_workspace_root(workspace_dir)
+    validated_slug = (
+        _validate_cli_identifier(question_slug, "slug da questão")
+        if question_slug is not None
+        else None
+    )
+    validated_unit = (
+        _validate_cli_identifier(unit_code, "código da unidade")
+        if unit_code is not None
+        else None
+    )
 
-    if question_slug is None:
-        sol_here = cwd / "solution.py"
-        if sol_here.exists() and sol_here.is_file():
-            slug = cwd.name
-            inferred_unit = unit_code
-            if inferred_unit is None and cwd.parent != cwd:
-                inferred_unit = cwd.parent.name
-            readme_here = cwd / "README.md"
-            return (
-                slug,
-                inferred_unit,
-                sol_here,
-                readme_here if readme_here.exists() else None,
+    if file_path is not None:
+        anchored = file_path if file_path.is_absolute() else cwd / file_path
+        resolved_file = _ensure_file_within_workspace(
+            anchored,
+            workspace_root,
+            display_path=file_path,
+        )
+        if validated_slug is None:
+            if resolved_file.parent == workspace_root:
+                raise LocalContextError(
+                    "informe o slug da questão ao usar '--arquivo' na raiz da pasta de trabalho"
+                )
+            inferred_slug = _validate_cli_identifier(
+                resolved_file.parent.name, "slug da questão"
             )
+        else:
+            inferred_slug = validated_slug
+        inferred_unit = (
+            validated_unit
+            if validated_unit is not None
+            else _infer_parent_unit(resolved_file.parent, workspace_root)
+        )
+        readme_path = _find_confined_readme(
+            resolved_file.parent,
+            workspace_root,
+            unit_code=inferred_unit,
+            question_slug=inferred_slug,
+        )
+        return (inferred_slug, inferred_unit, resolved_file, readme_path)
+
+    if validated_slug is None:
+        resolved_cwd = cwd.resolve()
+        if not resolved_cwd.is_relative_to(workspace_root):
+            raise LocalContextError(
+                "diretório atual está fora da pasta de trabalho do aluno; informe o slug da questão"
+            )
+        sol_here = resolved_cwd / "solution.py"
+        resolved_sol = sol_here.resolve()
+        if not resolved_sol.is_relative_to(workspace_root):
+            raise LocalContextError(
+                f"caminho '{sol_here}' está fora da pasta de trabalho do aluno"
+            )
+        if resolved_sol.exists() and resolved_sol.is_file():
+            inferred_slug = _validate_cli_identifier(resolved_cwd.name, "slug da questão")
+            inferred_unit = (
+                validated_unit
+                if validated_unit is not None
+                else _infer_parent_unit(resolved_cwd, workspace_root)
+            )
+            readme_path = _find_confined_readme(
+                resolved_cwd,
+                workspace_root,
+                unit_code=inferred_unit,
+                question_slug=inferred_slug,
+            )
+            return (inferred_slug, inferred_unit, resolved_sol, readme_path)
         raise LocalContextError(
             "informe o slug da questão ou execute o comando dentro da pasta da questão"
         )
 
-    slug = question_slug.strip()
     candidates: list[tuple[Path, str | None]] = []
+    resolved_cwd = cwd.resolve()
+    cwd_in_ws = resolved_cwd.is_relative_to(workspace_root)
 
-    if cwd.name == slug:
-        inferred = unit_code or (cwd.parent.name if cwd.parent != cwd else None)
-        candidates.append((cwd / "solution.py", inferred))
+    if cwd_in_ws:
+        if resolved_cwd.name == validated_slug:
+            inferred = validated_unit or _infer_parent_unit(resolved_cwd, workspace_root)
+            candidates.append((resolved_cwd / "solution.py", inferred))
 
-    candidates.append((cwd / slug / "solution.py", unit_code or cwd.name))
+        cwd_q_dir = resolved_cwd / validated_slug
+        cwd_unit = validated_unit or _infer_parent_unit(cwd_q_dir, workspace_root)
+        candidates.append((cwd_q_dir / "solution.py", cwd_unit))
 
-    if unit_code is not None:
-        candidates.append((cwd / unit_code / slug / "solution.py", unit_code))
-        candidates.append((workspace_dir / unit_code / slug / "solution.py", unit_code))
+    if validated_unit is not None:
+        if cwd_in_ws:
+            candidates.append(
+                (resolved_cwd / validated_unit / validated_slug / "solution.py", validated_unit)
+            )
+        candidates.append(
+            (workspace_root / validated_unit / validated_slug / "solution.py", validated_unit)
+        )
 
-    for base in (cwd, workspace_dir):
+    scan_bases = [workspace_root]
+    if cwd_in_ws and resolved_cwd != workspace_root:
+        scan_bases.insert(0, resolved_cwd)
+
+    for base in scan_bases:
         if base.exists() and base.is_dir():
             for child in sorted(base.iterdir()):
                 if (
                     child.is_dir()
                     and not child.name.startswith(".")
                     and child.name != "_archive"
+                    and SLUG_RE.fullmatch(child.name)
                 ):
-                    cand = child / slug / "solution.py"
-                    candidates.append((cand, unit_code or child.name))
+                    if validated_unit is not None and child.name != validated_unit:
+                        continue
+                    cand = child / validated_slug / "solution.py"
+                    candidates.append((cand, validated_unit or child.name))
 
     for sol_cand, u_cand in candidates:
-        if sol_cand.exists() and sol_cand.is_file():
-            readme_cand = sol_cand.parent / "README.md"
-            return (
-                slug,
-                u_cand,
-                sol_cand,
-                readme_cand if readme_cand.exists() else None,
+        resolved_sol = sol_cand.resolve()
+        if not resolved_sol.is_relative_to(workspace_root):
+            raise LocalContextError(
+                f"caminho '{sol_cand}' está fora da pasta de trabalho do aluno"
             )
+        if resolved_sol.exists() and resolved_sol.is_file():
+            readme_path = _find_confined_readme(
+                resolved_sol.parent,
+                workspace_root,
+                unit_code=u_cand,
+                question_slug=validated_slug,
+            )
+            return (validated_slug, u_cand, resolved_sol, readme_path)
 
     raise LocalContextError(
-        f"arquivo 'solution.py' não encontrado para a questão '{slug}'"
+        f"arquivo 'solution.py' não encontrado para a questão '{validated_slug}'"
     )
 
 
@@ -155,15 +327,32 @@ def run_local_public_examples(
     solution_path: Path,
     readme_path: Path | None,
     *,
+    workspace_dir: Path | None = None,
     timeout_seconds: int = 5,
 ) -> tuple[bool, int, str]:
     """Run public assert examples from README.md and any local test_*.py against solution.py."""
-    if not solution_path.exists() or not solution_path.is_file():
-        raise LocalContextError(f"arquivo '{solution_path}' não encontrado")
+    workspace_root = _resolve_workspace_root(workspace_dir) if workspace_dir is not None else None
+    if workspace_root is not None:
+        resolved_solution = _ensure_file_within_workspace(solution_path, workspace_root)
+    else:
+        if not solution_path.exists() or not solution_path.is_file():
+            raise LocalContextError(f"arquivo '{solution_path}' não encontrado")
+        resolved_solution = solution_path
 
     blocks: list[str] = []
-    if readme_path is not None and readme_path.exists():
-        blocks = extract_readme_assert_blocks(readme_path.read_text(encoding="utf-8"))
+    if readme_path is not None:
+        if workspace_root is not None:
+            resolved_readme = readme_path.resolve()
+            if not resolved_readme.is_relative_to(workspace_root):
+                raise LocalContextError(
+                    f"caminho '{readme_path}' está fora da pasta de trabalho do aluno"
+                )
+            if resolved_readme.exists() and resolved_readme.is_file():
+                blocks = extract_readme_assert_blocks(
+                    resolved_readme.read_text(encoding="utf-8")
+                )
+        elif readme_path.exists():
+            blocks = extract_readme_assert_blocks(readme_path.read_text(encoding="utf-8"))
 
     assert_lines: list[str] = []
     for block in blocks:
@@ -172,11 +361,20 @@ def run_local_public_examples(
             if stripped and not stripped.startswith("#"):
                 assert_lines.append(stripped)
 
-    local_test_files = sorted(
-        p
-        for p in solution_path.parent.glob("test_*.py")
-        if p.is_file() and p.name != "test_eval.py"
-    )
+    local_test_files: list[Path] = []
+    for p in sorted(resolved_solution.parent.glob("test_*.py")):
+        if p.name == "test_eval.py":
+            continue
+        if workspace_root is not None:
+            resolved_test = p.resolve()
+            if not resolved_test.is_relative_to(workspace_root):
+                raise LocalContextError(
+                    f"caminho '{p}' está fora da pasta de trabalho do aluno"
+                )
+            if resolved_test.is_file():
+                local_test_files.append(resolved_test)
+        elif p.is_file():
+            local_test_files.append(p)
 
     if not assert_lines and not local_test_files:
         return (
@@ -188,7 +386,7 @@ def run_local_public_examples(
     total_count = len(assert_lines) + len(local_test_files)
     tmp_dir = Path(tempfile.mkdtemp(prefix="unicode-local-test-"))
     try:
-        shutil.copyfile(solution_path, tmp_dir / "solution.py")
+        shutil.copyfile(resolved_solution, tmp_dir / "solution.py")
         for test_file in local_test_files:
             shutil.copyfile(test_file, tmp_dir / test_file.name)
 
@@ -381,6 +579,22 @@ def format_status_output(questions: list[QuestionStatus]) -> str:
     return "\n\n".join(blocks)
 
 
+def format_view_output(view: QuestionView) -> str:
+    q = view.status
+    state_lbl = _STATE_LABELS.get(q.state, q.state)
+    att_str = f"{q.attempts_used}/3 (restantes: {q.attempts_remaining})"
+    sep = "-" * 60
+    header_lines = [
+        f"Questão: {q.unit_code} / {q.question_slug} — {q.question_title}",
+        f"Estado: {state_lbl} | Tentativas: {att_str} | Pontos: {q.points:.1f}",
+        sep,
+    ]
+    body = view.statement.strip()
+    if body:
+        return "\n".join(header_lines) + "\n\n" + body
+    return "\n".join(header_lines)
+
+
 def format_submit_output(
     unit_code: str,
     question_slug: str,
@@ -426,14 +640,20 @@ def start_cmd(
 ) -> None:
     """Realiza ou recupera o sorteio de questões da unidade e prepara a pasta."""
     token = _require_session_token()
+    try:
+        validated_unit = _validate_cli_identifier(unidade, "código da unidade")
+    except LocalContextError as exc:
+        typer.echo(f"Erro: {exc}", err=True)
+        raise typer.Exit(code=2) from None
+
     client = DaemonClient()
     try:
-        created, questions = client.start_unit(token, unidade)
+        created, questions = client.start_unit(token, validated_unit)
     except DaemonClientError as exc:
         _handle_daemon_error(exc)
         return
 
-    typer.echo(format_start_output(unidade, created, questions))
+    typer.echo(format_start_output(validated_unit, created, questions))
 
 
 @app.command("status")
@@ -445,14 +665,57 @@ def status_cmd(
 ) -> None:
     """Mostra questões sorteadas, tentativas usadas/restantes e pontuação."""
     token = _require_session_token()
+    validated_unit: str | None = None
+    if unidade is not None:
+        try:
+            validated_unit = _validate_cli_identifier(unidade, "código da unidade")
+        except LocalContextError as exc:
+            typer.echo(f"Erro: {exc}", err=True)
+            raise typer.Exit(code=2) from None
+
     client = DaemonClient()
     try:
-        questions = client.get_status(token, unit_code=unidade)
+        questions = client.get_status(token, unit_code=validated_unit)
     except DaemonClientError as exc:
         _handle_daemon_error(exc)
         return
 
     typer.echo(format_status_output(questions))
+
+
+@app.command("view")
+def view_cmd(
+    questao: Annotated[
+        str | None,
+        typer.Argument(help="Slug da questão (opcional se estiver dentro da pasta dela)."),
+    ] = None,
+    unidade: Annotated[
+        str | None,
+        typer.Option("--unidade", "-u", help="Código da unidade (opcional)."),
+    ] = None,
+) -> None:
+    """Exibe no terminal o enunciado oficial da questão sorteada."""
+    settings = get_settings()
+    try:
+        slug, inferred_unit = resolve_local_question_identity(
+            questao,
+            unidade,
+            cwd=Path.cwd(),
+            workspace_dir=settings.student_workspace_dir,
+        )
+    except LocalContextError as exc:
+        typer.echo(f"Erro: {exc}", err=True)
+        raise typer.Exit(code=2) from None
+
+    token = _require_session_token()
+    client = DaemonClient()
+    try:
+        view = client.get_question_view(token, slug, unit_code=inferred_unit)
+    except DaemonClientError as exc:
+        _handle_daemon_error(exc)
+        return
+
+    typer.echo(format_view_output(view))
 
 
 @app.command("submit")
@@ -501,7 +764,7 @@ def submit_cmd(
             token,
             slug,
             code,
-            unit_code=unidade or inferred_unit,
+            unit_code=inferred_unit,
         )
     except DaemonClientError as exc:
         _handle_daemon_error(exc)
@@ -544,7 +807,15 @@ def test_cmd(
     typer.echo(
         f"Execução local de exemplos públicos para '{slug}' (não consome tentativa):"
     )
-    ok, _, output = run_local_public_examples(sol_path, readme_path)
+    try:
+        ok, _, output = run_local_public_examples(
+            sol_path,
+            readme_path,
+            workspace_dir=settings.student_workspace_dir,
+        )
+    except LocalContextError as exc:
+        typer.echo(f"Erro: {exc}", err=True)
+        raise typer.Exit(code=2) from None
     typer.echo(output)
     if not ok:
         raise typer.Exit(code=1)
