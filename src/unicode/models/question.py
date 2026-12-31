@@ -1,7 +1,10 @@
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
+
+SLUG_RE: re.Pattern[str] = re.compile(r"^[a-z0-9-]+$")
 
 
 @dataclass(frozen=True, slots=True)

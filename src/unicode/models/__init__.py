@@ -3,6 +3,7 @@ from unicode.models.assignment import (
     AssignmentState,
     DrawResult,
     QuestionStatus,
+    QuestionView,
     ResetResult,
 )
 from unicode.models.attempt import (
@@ -25,6 +26,7 @@ from unicode.models.grade import (
     UnitSummary,
 )
 from unicode.models.question import (
+    SLUG_RE,
     QuestionDefinition,
     QuestionIssue,
     ScanResult,
@@ -60,9 +62,11 @@ __all__ = [
     "QuestionIssue",
     "QuestionRateStat",
     "QuestionStatus",
+    "QuestionView",
     "ReservedAttempt",
     "ResetResult",
     "RowIssue",
+    "SLUG_RE",
     "SandboxOutcome",
     "SandboxResult",
     "ScanResult",

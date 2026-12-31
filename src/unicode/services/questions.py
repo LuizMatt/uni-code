@@ -1,5 +1,4 @@
 import json
-import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -8,6 +7,7 @@ import yaml
 
 from unicode.db import DictConnection
 from unicode.models.question import (
+    SLUG_RE,
     QuestionDefinition,
     QuestionIssue,
     ScanResult,
@@ -15,7 +15,6 @@ from unicode.models.question import (
     UnitDefinition,
 )
 
-SLUG_RE: re.Pattern[str] = re.compile(r"^[a-z0-9-]+$")
 _REQUIRED_QUESTION_FILES = ("README.md", "template.py", "test_eval.py")
 
 

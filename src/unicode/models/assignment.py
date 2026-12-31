@@ -48,3 +48,9 @@ class QuestionStatus:
     points: Decimal
     attempts_used: int
     attempts_remaining: int
+
+
+@dataclass(frozen=True, slots=True)
+class QuestionView:
+    status: QuestionStatus
+    statement: str
