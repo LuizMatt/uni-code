@@ -24,13 +24,16 @@ from unicode.daemon.protocol import (
     MAX_MESSAGE_BYTES,
     DaemonRequest,
     DaemonResponse,
+    ProtocolError,
     deserialize_question_status,
+    deserialize_question_view,
     deserialize_student_feedback,
     encode_request,
     encode_response,
     parse_request_line,
     parse_response_line,
     serialize_question_status,
+    serialize_question_view,
     serialize_student_feedback,
 )
 from unicode.daemon.server import (
@@ -44,6 +47,7 @@ from unicode.models import (
     Attempt,
     DrawResult,
     QuestionStatus,
+    QuestionView,
     SandboxResult,
     Session,
     StudentFeedback,
@@ -413,6 +417,170 @@ def test_dispatch_request_rejects_traversal_identifiers_before_db_or_disk(
     assert submit_unit_resp.ok is False
     assert submit_unit_resp.error is not None
     assert submit_unit_resp.error.code == "invalid_request"
+
+
+def test_daemon_view_action_roundtrip_and_authorization(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import unicode.daemon.server as srv_mod
+    from unicode.services.assignments import NoActiveAssignmentsError
+
+    now = datetime.now(UTC)
+    fake_conn = object()
+
+    qv = QuestionView(
+        status=QuestionStatus(
+            unit_code="unit-01",
+            question_slug="soma-dois-numeros",
+            question_title="Soma de Dois Números",
+            round=1,
+            state="pending",
+            points=Decimal("0.0"),
+            attempts_used=1,
+            attempts_remaining=2,
+        ),
+        statement="# Soma de Dois Números\n\nImplemente `soma(a, b)`.\n",
+    )
+    assert deserialize_question_view(serialize_question_view(qv)) == qv
+
+    # Malformed view payloads raise ProtocolError (including Decimal InvalidOperation)
+    with pytest.raises(ProtocolError):
+        deserialize_question_view({"statement": "# Sem question"})
+    with pytest.raises(ProtocolError):
+        deserialize_question_view(
+            {"question": {"unit_code": "unit-01"}, "statement": "# Incomplete"}
+        )
+    bad_points_payload = serialize_question_view(qv)
+    bad_points_payload["question"]["points"] = "abc"
+    with pytest.raises(ProtocolError):
+        deserialize_question_view(bad_points_payload)
+
+    @contextmanager
+    def fake_tx(_pool: Any = None) -> Iterator[Any]:
+        yield fake_conn
+
+    def fake_auth(_conn: Any, token: str) -> Session:
+        if token != "valid-tok":
+            raise SessionAuthError("sessão inválida ou expirada")
+        return Session(
+            student_registration="2026001",
+            created_at=now,
+            expires_at=now + timedelta(hours=4),
+        )
+
+    def fake_get_view(
+        _conn: Any,
+        _reg: str,
+        question_slug: str,
+        *,
+        unit_code: str | None = None,
+        questions_dir: Path,
+    ) -> QuestionView:
+        if question_slug == "soma-dois-numeros":
+            return qv
+        raise NoActiveAssignmentsError(
+            f"questão '{question_slug}' não faz parte do sorteio ativo"
+        )
+
+    monkeypatch.setattr(srv_mod, "transaction", fake_tx)
+    monkeypatch.setattr(srv_mod, "authenticate_session", fake_auth)
+    monkeypatch.setattr(srv_mod, "get_student_question_view", fake_get_view)
+
+    settings = Settings(
+        questions_dir=ROOT / "questions",
+        workspaces_dir=tmp_path / "workspaces",
+    )
+
+    missing_slug_resp = dispatch_request(
+        encode_request(DaemonRequest(token="valid-tok", action="view", payload={})),
+        settings=settings,
+    )
+    assert missing_slug_resp.ok is False
+    assert missing_slug_resp.error is not None
+    assert missing_slug_resp.error.code == "invalid_request"
+
+    empty_slug_resp = dispatch_request(
+        encode_request(
+            DaemonRequest(token="valid-tok", action="view", payload={"question_slug": "  "})
+        ),
+        settings=settings,
+    )
+    assert empty_slug_resp.ok is False
+    assert empty_slug_resp.error is not None
+    assert empty_slug_resp.error.code == "invalid_request"
+
+    invalid_unit_resp = dispatch_request(
+        encode_request(
+            DaemonRequest(
+                token="valid-tok",
+                action="view",
+                payload={"question_slug": "soma-dois-numeros", "unit_code": "../unit-01"},
+            )
+        ),
+        settings=settings,
+    )
+    assert invalid_unit_resp.ok is False
+    assert invalid_unit_resp.error is not None
+    assert invalid_unit_resp.error.code == "invalid_request"
+
+    server = create_daemon_server("tcp://127.0.0.1:0", settings=settings)
+    srv_addr = server.server_address
+    assert isinstance(srv_addr, tuple)
+    host, port = srv_addr[0], srv_addr[1]
+    endpoint = f"tcp://{host!s}:{port}"
+
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        can_connect = True
+        try:
+            with socket.create_connection((str(host), int(port)), timeout=1.0):
+                pass
+        except PermissionError:
+            can_connect = False
+
+        if not can_connect:
+            class _LoopbackSocket:
+                def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+                    self._resp_bytes = b""
+
+                def __enter__(self) -> "_LoopbackSocket":
+                    return self
+
+                def __exit__(self, *_args: Any) -> None:
+                    pass
+
+                def settimeout(self, _timeout: float) -> None:
+                    pass
+
+                def connect(self, _addr: Any) -> None:
+                    pass
+
+                def sendall(self, data: bytes) -> None:
+                    resp = dispatch_request(data, settings=settings)
+                    self._resp_bytes = encode_response(resp)
+
+                def makefile(self, _mode: str) -> io.BytesIO:
+                    return io.BytesIO(self._resp_bytes)
+
+            monkeypatch.setattr(socket, "socket", _LoopbackSocket)
+
+        client = DaemonClient(endpoint=endpoint, timeout=5.0)
+
+        got = client.get_question_view("valid-tok", "soma-dois-numeros")
+        assert got == qv
+
+        with pytest.raises(DaemonRemoteError) as not_found_exc:
+            client.get_question_view("valid-tok", "fatorial")
+        assert not_found_exc.value.code == "not_found"
+
+        with pytest.raises(DaemonRemoteError) as invalid_exc:
+            client.get_question_view("valid-tok", "../soma-dois-numeros")
+        assert invalid_exc.value.code == "invalid_request"
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_daemon_server_closes_incomplete_idle_tcp_connection(tmp_path: Path) -> None:
