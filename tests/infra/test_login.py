@@ -300,6 +300,7 @@ def test_student_shell_dockerfile_sshd_config_and_dockerignore() -> None:
     assert "nano" in df_text
     assert "USER 1000:1000" in df_text
     assert "WORKDIR /home/aluno" in df_text
+    assert "unicode view" in df_text
     copy_opt_lines = [
         line.strip()
         for line in df_text.splitlines()
@@ -387,6 +388,7 @@ def test_student_shell_docker_image_builds_and_runs_cli() -> None:
     assert lines[0] == "1000"
     assert lines[1].startswith("Python 3.12.")
     assert "unicode" in probe.stdout
+    assert "view" in probe.stdout
 
 
 @pytest.mark.db

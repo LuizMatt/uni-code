@@ -5,7 +5,7 @@
 
 ---
 
-## [ ] DEF-009 · Falta de confinamento à pasta de trabalho do aluno em `--arquivo` e aceitação de `..` no identificador da questão
+## [x] DEF-009 · Falta de confinamento à pasta de trabalho do aluno em `--arquivo` e aceitação de `..` no identificador da questão
 
 - **Tipo / Severidade:** Defeito · Alta
 - **Contexto:** Execução local de testes (`unicode test`) e envio de arquivo de solução (`unicode submit --arquivo`) pela CLI do aluno.
@@ -17,7 +17,7 @@
 
 ---
 
-## [ ] DEF-003 · Comando `unicode view` ausente na CLI do aluno
+## [x] DEF-003 · Comando `unicode view` ausente na CLI do aluno
 
 - **Tipo / Severidade:** Defeito · Média
 - **Contexto:** Consulta do enunciado de uma questão sorteada diretamente pela linha de comando do aluno.
