@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import pytest
 
@@ -85,13 +85,14 @@ class ExtendedAsgiTestClient:
             (k.encode("latin-1"), v.encode("latin-1")) for k, v in req_headers.items()
         ]
 
+        decoded_path = unquote(parts.path or "/")
         scope = {
             "type": "http",
             "asgi": {"version": "3.0"},
             "http_version": "1.1",
             "method": method.upper(),
             "scheme": "http",
-            "path": parts.path or "/",
+            "path": decoded_path,
             "raw_path": (parts.path or "/").encode("ascii"),
             "query_string": parts.query.encode("ascii"),
             "headers": raw_headers,
@@ -629,3 +630,116 @@ def test_create_and_update_student_reject_invalid_status() -> None:
         )
         assert res_put.status_code == 400
         assert "situação inválida" in res_put.json()["detail"]
+
+
+# --- DEF-013 validation and slash-path routing regression tests ---
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_detail"),
+    [
+        (
+            {
+                "registration": "2026/01",
+                "email": "aluno@edu.br",
+                "name": "Aluno Teste",
+                "class_group": "T01",
+            },
+            "matrícula deve conter apenas dígitos",
+        ),
+        (
+            {
+                "registration": "1" * 21,
+                "email": "aluno@edu.br",
+                "name": "Aluno Teste",
+                "class_group": "T01",
+            },
+            "matrícula deve ter no máximo 20 dígitos",
+        ),
+        (
+            {
+                "registration": "202601001",
+                "email": "aluno@edu.br",
+                "name": "A" * 320,
+                "class_group": "T01",
+            },
+            "nome deve ter no máximo 120 caracteres",
+        ),
+        (
+            {
+                "registration": "202601001",
+                "email": f"{'a' * 248}@edu.br",
+                "name": "Aluno",
+                "class_group": "T01",
+            },
+            "email deve ter no máximo 254 caracteres",
+        ),
+        (
+            {
+                "registration": "202601001",
+                "email": "aluno@edu.br",
+                "name": "Aluno",
+                "class_group": "2026/A",
+            },
+            "turma não pode conter '/' nem caracteres de controle",
+        ),
+        (
+            {
+                "registration": "202601001",
+                "email": "aluno@edu.br",
+                "name": "Aluno",
+                "class_group": "T" * 41,
+            },
+            "turma deve ter no máximo 40 caracteres",
+        ),
+    ],
+)
+def test_create_student_def013_rejects_invalid_fields_with_400(
+    payload: dict[str, str],
+    expected_detail: str,
+) -> None:
+    client, conn = _make_client()
+    resp = client.post("/api/students", json=payload, basic_auth=AUTH)
+    assert resp.status_code == 400
+    assert expected_detail in resp.json()["detail"]
+    conn.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("path", ["/api/students/2026/01", "/api/students/2026%2F01"])
+def test_slash_registration_routes_never_return_405(path: str) -> None:
+    mock_conn = MagicMock()
+    mock_conn.transaction.return_value.__enter__.return_value = mock_conn
+    mock_conn.transaction.return_value.__exit__.return_value = False
+    cursor_none = MagicMock()
+    cursor_none.fetchone.return_value = None
+    mock_conn.execute.return_value = cursor_none
+
+    client, _ = _make_client(mock_conn)
+
+    resp_put = client.put(
+        path,
+        json={"email": "aluno@edu.br", "name": "Aluno", "class_group": "T01"},
+        basic_auth=AUTH,
+    )
+    assert resp_put.status_code == 400
+    assert "apenas dígitos" in resp_put.json()["detail"]
+
+    resp_get = client.get(path, basic_auth=AUTH)
+    assert resp_get.status_code == 404
+
+    resp_del = client.delete(path, basic_auth=AUTH)
+    assert resp_del.status_code == 404
+
+
+def test_delete_class_group_with_encoded_slash_returns_404_not_405() -> None:
+    mock_conn = MagicMock()
+    mock_conn.transaction.return_value.__enter__.return_value = mock_conn
+    mock_conn.transaction.return_value.__exit__.return_value = False
+    cursor_empty = MagicMock()
+    cursor_empty.fetchall.return_value = []
+    mock_conn.execute.return_value = cursor_empty
+
+    client, _ = _make_client(mock_conn)
+    resp = client.delete("/api/students/classes/2026%2FA", basic_auth=AUTH)
+    assert resp.status_code == 404
+    assert "2026/A" in resp.json()["detail"]

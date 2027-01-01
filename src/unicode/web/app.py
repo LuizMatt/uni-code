@@ -265,7 +265,23 @@ def create_app(
             ],
         }
 
-    @app.get("/api/students/{registration}")
+    @app.delete(
+        "/api/students/classes/{class_group:path}", status_code=status.HTTP_200_OK
+    )
+    def api_delete_class_group(
+        admin_email: AdminDep,
+        class_group: str,
+    ) -> dict[str, Any]:
+        with active_conn_factory() as conn:
+            count = delete_class_group(conn, class_group, actor=admin_email)
+        if count == 0:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Turma '{class_group}' não encontrada ou sem alunos.",
+            )
+        return {"deleted": True, "class_group": class_group, "count": count}
+
+    @app.get("/api/students/{registration:path}")
     def api_student_detail(_admin: AdminDep, registration: str) -> dict[str, Any]:
         try:
             with active_conn_factory() as conn:
@@ -276,7 +292,7 @@ def create_app(
             ) from None
         return asdict(report)
 
-    @app.put("/api/students/{registration}", status_code=status.HTTP_200_OK)
+    @app.put("/api/students/{registration:path}", status_code=status.HTTP_200_OK)
     def api_update_student(
         admin_email: AdminDep,
         registration: str,
@@ -314,23 +330,7 @@ def create_app(
             "status": student.status,
         }
 
-    @app.delete(
-        "/api/students/classes/{class_group}", status_code=status.HTTP_200_OK
-    )
-    def api_delete_class_group(
-        admin_email: AdminDep,
-        class_group: str,
-    ) -> dict[str, Any]:
-        with active_conn_factory() as conn:
-            count = delete_class_group(conn, class_group, actor=admin_email)
-        if count == 0:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Turma '{class_group}' não encontrada ou sem alunos.",
-            )
-        return {"deleted": True, "class_group": class_group, "count": count}
-
-    @app.delete("/api/students/{registration}", status_code=status.HTTP_200_OK)
+    @app.delete("/api/students/{registration:path}", status_code=status.HTTP_200_OK)
     def api_delete_student(
         admin_email: AdminDep,
         registration: str,

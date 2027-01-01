@@ -16,7 +16,7 @@ export const StudentDetailPage: React.FC = () => {
 
   useEffect(() => {
     if (!matricula) return;
-    apiFetch<StudentDetailReport>(`/api/students/${matricula}`)
+    apiFetch<StudentDetailReport>(`/api/students/${encodeURIComponent(matricula)}`)
       .then(setData)
       .catch((err) => {
         toast.error(err instanceof Error ? err.message : "Erro ao carregar histórico do aluno.");
@@ -43,15 +43,17 @@ export const StudentDetailPage: React.FC = () => {
       </div>
 
       <div className="bg-slate-800/40 border border-slate-700/60 rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div>
-          <div className="flex items-center space-x-3">
-            <h1 className="text-2xl font-bold text-white tracking-tight">{student.name || "Aluno sem nome"}</h1>
-            <span className="font-mono text-xs bg-slate-800 px-2.5 py-1 rounded text-emerald-400 border border-slate-700">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-bold text-white tracking-tight break-words min-w-0">
+              {student.name || "Aluno sem nome"}
+            </h1>
+            <span className="font-mono text-xs bg-slate-800 px-2.5 py-1 rounded text-emerald-400 border border-slate-700 shrink-0">
               {student.registration}
             </span>
             <StatusBadge status={student.status} />
           </div>
-          <div className="text-sm text-slate-400 mt-1 flex items-center space-x-4">
+          <div className="text-sm text-slate-400 mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 break-all">
             <span>{student.email}</span>
             {student.class_group && <span>• Turma {student.class_group}</span>}
           </div>

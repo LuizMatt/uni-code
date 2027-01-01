@@ -126,3 +126,28 @@ e@uni.edu,00105,Eve,T01,desconhecido
     assert len(result.errors) == 1
     assert result.errors[0].line_number == 6
     assert "situação inválida" in result.errors[0].message
+
+
+def test_parse_csv_enforces_max_lengths_and_disallowed_chars() -> None:
+    long_reg = "1" * 21
+    long_name = "N" * 121
+    long_email = f"{'a' * 247}@uni.edu"
+    long_class = "C" * 41
+    csv_content = (
+        "email,matricula,nome,turma\n"
+        f"a@uni.edu,{long_reg},Alice,T01\n"
+        f"b@uni.edu,00102,{long_name},T01\n"
+        f"{long_email},00103,Carol,T01\n"
+        f"d@uni.edu,00104,Dan,{long_class}\n"
+        "e@uni.edu,00105,Eve,2026/1\n"
+        "f@uni.edu,2026/01,Frank,T01\n"
+    )
+    result = parse_students_csv(csv_content)
+    assert len(result.valid_rows) == 0
+    assert len(result.errors) == 6
+    assert "no máximo 20 dígitos" in result.errors[0].message
+    assert "no máximo 120 caracteres" in result.errors[1].message
+    assert "no máximo 254 caracteres" in result.errors[2].message
+    assert "no máximo 40 caracteres" in result.errors[3].message
+    assert "turma não pode conter '/'" in result.errors[4].message
+    assert "apenas dígitos" in result.errors[5].message

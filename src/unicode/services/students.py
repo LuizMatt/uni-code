@@ -17,8 +17,14 @@ from unicode.models.student import (
     StudentStatus,
 )
 
+MAX_REGISTRATION_LEN = 20
+MAX_EMAIL_LEN = 254
+MAX_NAME_LEN = 120
+MAX_CLASS_GROUP_LEN = 40
+
 _REGISTRATION_RE = re.compile(r"^[0-9]+$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 _ACTIVE_STATUS_ALIASES = {"active", "ativa", "ativo"}
 _LOCKED_STATUS_ALIASES = {
     "locked",
@@ -51,6 +57,62 @@ def normalize_student_status(
     if cleaned in _LOCKED_STATUS_ALIASES:
         return "locked"
     raise ValueError("situação inválida (esperado: 'ativa'/'active' ou 'trancada'/'locked')")
+
+
+def _validate_registration(
+    raw: str,
+    *,
+    empty_message: str = "matrícula não pode ser vazia",
+) -> str:
+    reg = raw.strip()
+    if not reg:
+        raise ValueError(empty_message)
+    if not _REGISTRATION_RE.fullmatch(reg):
+        raise ValueError("matrícula deve conter apenas dígitos")
+    if len(reg) > MAX_REGISTRATION_LEN:
+        raise ValueError(f"matrícula deve ter no máximo {MAX_REGISTRATION_LEN} dígitos")
+    return reg
+
+
+def _validate_email(
+    raw: str,
+    *,
+    empty_message: str = "email não pode ser vazio",
+) -> str:
+    em = raw.strip().lower()
+    if not em:
+        raise ValueError(empty_message)
+    if _CONTROL_CHARS_RE.search(em) or not _EMAIL_RE.fullmatch(em):
+        raise ValueError("email inválido")
+    if len(em) > MAX_EMAIL_LEN:
+        raise ValueError(f"email deve ter no máximo {MAX_EMAIL_LEN} caracteres")
+    return em
+
+
+def _validate_name(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    if _CONTROL_CHARS_RE.search(cleaned):
+        raise ValueError("nome contém caracteres inválidos")
+    if len(cleaned) > MAX_NAME_LEN:
+        raise ValueError(f"nome deve ter no máximo {MAX_NAME_LEN} caracteres")
+    return cleaned
+
+
+def _validate_class_group(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    if "/" in cleaned or _CONTROL_CHARS_RE.search(cleaned):
+        raise ValueError("turma não pode conter '/' nem caracteres de controle")
+    if len(cleaned) > MAX_CLASS_GROUP_LEN:
+        raise ValueError(f"turma deve ter no máximo {MAX_CLASS_GROUP_LEN} caracteres")
+    return cleaned
 
 
 class StudentConflictError(Exception):
@@ -157,23 +219,37 @@ def parse_students_csv(text: str) -> ParseResult:
             )
             continue
 
-        raw_reg = row[reg_col].strip()
-        raw_email = row[email_col].strip().lower()
-        raw_name = row[name_col].strip() if name_col is not None else ""
-        raw_class = row[class_col].strip() if class_col is not None else ""
+        raw_reg = row[reg_col]
+        raw_email = row[email_col]
+        raw_name = row[name_col] if name_col is not None else None
+        raw_class = row[class_col] if class_col is not None else None
         raw_status = row[status_col].strip() if status_col is not None else ""
 
         errors_list: list[str] = []
+        norm_reg = ""
+        norm_email = ""
+        norm_name: str | None = None
+        norm_class: str | None = None
 
-        if not raw_reg:
-            errors_list.append("matrícula vazia")
-        elif not _REGISTRATION_RE.fullmatch(raw_reg):
-            errors_list.append("matrícula deve conter apenas dígitos")
+        try:
+            norm_reg = _validate_registration(raw_reg, empty_message="matrícula vazia")
+        except ValueError as exc:
+            errors_list.append(str(exc))
 
-        if not raw_email:
-            errors_list.append("email vazio")
-        elif not _EMAIL_RE.fullmatch(raw_email):
-            errors_list.append("email inválido")
+        try:
+            norm_email = _validate_email(raw_email, empty_message="email vazio")
+        except ValueError as exc:
+            errors_list.append(str(exc))
+
+        try:
+            norm_name = _validate_name(raw_name)
+        except ValueError as exc:
+            errors_list.append(str(exc))
+
+        try:
+            norm_class = _validate_class_group(raw_class)
+        except ValueError as exc:
+            errors_list.append(str(exc))
 
         parsed_status: StudentStatus | None = None
         if raw_status:
@@ -195,10 +271,10 @@ def parse_students_csv(text: str) -> ParseResult:
         parsed_candidates.append(
             StudentRow(
                 line_number=line_num,
-                registration=raw_reg,
-                email=raw_email,
-                name=raw_name or None,
-                class_group=raw_class or None,
+                registration=norm_reg,
+                email=norm_email,
+                name=norm_name,
+                class_group=norm_class,
                 status=parsed_status,
             )
         )
@@ -410,20 +486,14 @@ def create_student(
     """Create a new student with transaction and audit logging.
 
     Raises:
-        ValueError: If registration is empty, email format is invalid, or status is invalid.
+        ValueError: If registration, email, name, class_group, or status fails validation.
         StudentConflictError: If registration or email already exists.
     """
-    reg = registration.strip()
-    em = email.strip().lower()
-
-    if not reg:
-        raise ValueError("matrícula não pode ser vazia")
-    if not _EMAIL_RE.fullmatch(em):
-        raise ValueError("email inválido")
-
+    reg = _validate_registration(registration)
+    em = _validate_email(email)
+    clean_name = _validate_name(name)
+    clean_class = _validate_class_group(class_group)
     norm_status = normalize_student_status(status)
-    clean_name = name.strip() if name and name.strip() else None
-    clean_class = class_group.strip() if class_group and class_group.strip() else None
 
     with conn.transaction():
         existing_reg = conn.execute(
@@ -487,21 +557,15 @@ def update_student(
     """Update an existing student with conflict check and audit logging.
 
     Raises:
-        ValueError: If registration is empty, email format is invalid, or status is invalid.
+        ValueError: If registration, email, name, class_group, or status fails validation.
         StudentNotFoundError: If registration is not found.
         StudentConflictError: If email is already in use by another student.
     """
-    reg = registration.strip()
-    em = email.strip().lower()
-
-    if not reg:
-        raise ValueError("matrícula não pode ser vazia")
-    if not _EMAIL_RE.fullmatch(em):
-        raise ValueError("email inválido")
-
+    reg = _validate_registration(registration)
+    em = _validate_email(email)
+    clean_name = _validate_name(name)
+    clean_class = _validate_class_group(class_group)
     requested_status = normalize_student_status(status) if status is not None else None
-    clean_name = name.strip() if name and name.strip() else None
-    clean_class = class_group.strip() if class_group and class_group.strip() else None
 
     with conn.transaction():
         existing = conn.execute(

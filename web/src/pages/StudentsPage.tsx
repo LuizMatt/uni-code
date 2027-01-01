@@ -174,21 +174,21 @@ export const StudentsPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="bg-slate-800/40 border border-slate-700/60 rounded-xl overflow-hidden">
+      <div className="bg-slate-800/40 border border-slate-700/60 rounded-xl overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-800/80 text-xs uppercase text-slate-400 font-medium">
             <tr>
-              <th className="px-4 py-3">Matrícula</th>
+              <th className="px-4 py-3 whitespace-nowrap">Matrícula</th>
               <th className="px-4 py-3">Nome / Email</th>
-              <th className="px-4 py-3 text-center">Turma</th>
-              <th className="px-4 py-3 text-center">Situação</th>
+              <th className="px-4 py-3 text-center whitespace-nowrap">Turma</th>
+              <th className="px-4 py-3 text-center whitespace-nowrap">Situação</th>
               {unitCodes.map((u) => (
-                <th key={u} className="px-4 py-3 text-center">
+                <th key={u} className="px-4 py-3 text-center whitespace-nowrap">
                   {u}
                 </th>
               ))}
-              <th className="px-4 py-3 text-center font-bold text-white">Total</th>
-              <th className="px-4 py-3 text-right">Ações</th>
+              <th className="px-4 py-3 text-center font-bold text-white whitespace-nowrap">Total</th>
+              <th className="px-4 py-3 text-right whitespace-nowrap">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-700/40 text-slate-200">
@@ -201,32 +201,48 @@ export const StudentsPage: React.FC = () => {
             ) : (
               filtered.map((s) => (
                 <tr key={s.registration} className="hover:bg-slate-800/30 transition">
-                  <td className="px-4 py-3 font-mono font-medium text-emerald-400">
-                    <Link to={`/alunos/${s.registration}`} className="hover:underline">
+                  <td className="px-4 py-3 font-mono font-medium text-emerald-400 whitespace-nowrap">
+                    <Link
+                      to={`/alunos/${encodeURIComponent(s.registration)}`}
+                      className="hover:underline"
+                    >
                       {s.registration}
                     </Link>
                   </td>
                   <td className="px-4 py-3">
-                    <div className="font-medium text-white">{s.name || "-"}</div>
-                    <div className="text-xs text-slate-400 font-mono">{s.email}</div>
+                    <div
+                      className="font-medium text-white truncate max-w-[14rem] sm:max-w-xs lg:max-w-md"
+                      title={s.name || undefined}
+                    >
+                      {s.name || "-"}
+                    </div>
+                    <div
+                      className="text-xs text-slate-400 font-mono truncate max-w-[14rem] sm:max-w-xs lg:max-w-md"
+                      title={s.email}
+                    >
+                      {s.email}
+                    </div>
                   </td>
-                  <td className="px-4 py-3 text-center text-xs">
-                    <span className="bg-slate-800 px-2 py-0.5 rounded text-slate-300 font-mono">
+                  <td className="px-4 py-3 text-center text-xs whitespace-nowrap">
+                    <span
+                      className="bg-slate-800 px-2 py-0.5 rounded text-slate-300 font-mono inline-block max-w-[10rem] truncate align-bottom"
+                      title={s.class_group || undefined}
+                    >
                       {s.class_group || "-"}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-center">
+                  <td className="px-4 py-3 text-center whitespace-nowrap">
                     <StatusBadge status={s.status} />
                   </td>
                   {unitCodes.map((u) => (
-                    <td key={u} className="px-4 py-3 text-center font-mono text-xs">
+                    <td key={u} className="px-4 py-3 text-center font-mono text-xs whitespace-nowrap">
                       {s.grades_by_unit[u] !== undefined ? s.grades_by_unit[u].toFixed(1) : "-"}
                     </td>
                   ))}
-                  <td className="px-4 py-3 text-center font-mono font-bold text-emerald-400">
+                  <td className="px-4 py-3 text-center font-mono font-bold text-emerald-400 whitespace-nowrap">
                     {s.total_points.toFixed(1)}
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end space-x-1.5">
                       <Button
                         variant="secondary"
@@ -245,7 +261,7 @@ export const StudentsPage: React.FC = () => {
                         Excluir
                       </Button>
                       <Button
-                        to={`/alunos/${s.registration}`}
+                        to={`/alunos/${encodeURIComponent(s.registration)}`}
                         variant="secondary"
                         size="xs"
                         icon="mdi-history"

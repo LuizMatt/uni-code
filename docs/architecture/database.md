@@ -41,7 +41,7 @@ Nomes em inglês. A tabela a seguir mapeia os termos do CLAUDE.md:
 
 | Conceito (CLAUDE.md) | Tabela | Observações |
 |---|---|---|
-| aluno | `students` | PK `registration TEXT` (preserva zeros à esquerda, sem espaços nas pontas); `email CITEXT UNIQUE`; `status TEXT` (`'active'`/`'locked'`, default `'active'`) |
+| aluno | `students` | PK `registration TEXT` (`^[0-9]{1,20}$`, preserva zeros à esquerda); `email CITEXT UNIQUE` (≤ 254 chars); `name TEXT` (≤ 120 chars); `class_group TEXT` (≤ 40 chars, sem `/`); `status TEXT` (`'active'`/`'locked'`, default `'active'`) |
 | unidade | `units` | `opens_at`/`closes_at` reservados para o futuro |
 | questão | `questions` | `slug UNIQUE`; `UNIQUE (id, unit_id)` para a FK composta |
 | sorteio | `assignments` | `state`: `pending`/`passed`/`exhausted`/`replaced`; `points` 0 ou 0.5 |
@@ -61,6 +61,7 @@ Nomes em inglês. A tabela a seguir mapeia os termos do CLAUDE.md:
 | `tests_passed ≤ tests_total` | CHECK |
 | Histórico nunca é apagado | FKs `RESTRICT` + o daemon não tem DELETE |
 | Ids não são forjados | `GENERATED ALWAYS AS IDENTITY` |
+| Matrícula estritamente numérica (1–20 dígitos) e limites/higiene de `email`, `name` e `class_group` | `ck_students_registration_format`, `ck_students_email_length`, `ck_students_name_valid`, `ck_students_class_group_valid` |
 
 ### Invariantes que ficam a cargo dos services (não do banco)
 

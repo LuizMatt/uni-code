@@ -518,3 +518,101 @@ def test_update_student_status_change_and_not_found() -> None:
     conn_missing.execute.return_value = cur_missing
     with pytest.raises(StudentNotFoundError, match="aluno '99999' não encontrado"):
         set_student_status(conn_missing, "99999", "locked")
+
+
+@pytest.mark.parametrize(
+    ("bad_reg", "expected_msg"),
+    [
+        ("2026/01", "matrícula deve conter apenas dígitos"),
+        ("ABC123", "matrícula deve conter apenas dígitos"),
+        ("2026-01", "matrícula deve conter apenas dígitos"),
+        ("-12345", "matrícula deve conter apenas dígitos"),
+        ("1" * 21, "matrícula deve ter no máximo 20 dígitos"),
+    ],
+)
+def test_create_and_update_student_reject_invalid_registration_format_or_length(
+    bad_reg: str,
+    expected_msg: str,
+) -> None:
+    conn = _make_mock_conn()
+    with pytest.raises(ValueError, match=expected_msg):
+        create_student(conn, bad_reg, "valid@uni.edu")
+    with pytest.raises(ValueError, match=expected_msg):
+        update_student(conn, bad_reg, "valid@uni.edu")
+    conn.execute.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("name", "email", "class_group", "expected_msg"),
+    [
+        ("A" * 121, "valid@uni.edu", "T01", "nome deve ter no máximo 120 caracteres"),
+        ("João\nSilva", "valid@uni.edu", "T01", "nome contém caracteres inválidos"),
+        ("João\x00Silva", "valid@uni.edu", "T01", "nome contém caracteres inválidos"),
+        (
+            "Maria",
+            f"{'a' * 247}@uni.edu",
+            "T01",
+            "email deve ter no máximo 254 caracteres",
+        ),
+        ("Maria", "a\x00b@uni.edu", "T01", "email inválido"),
+        ("Maria", "   ", "T01", "email não pode ser vazio"),
+        ("Maria", "valid@uni.edu", "T" * 41, "turma deve ter no máximo 40 caracteres"),
+        (
+            "Maria",
+            "valid@uni.edu",
+            "2026/1",
+            "turma não pode conter '/' nem caracteres de controle",
+        ),
+        (
+            "Maria",
+            "valid@uni.edu",
+            "T01\tA",
+            "turma não pode conter '/' nem caracteres de controle",
+        ),
+    ],
+)
+def test_create_and_update_student_reject_invalid_field_lengths_and_chars(
+    name: str,
+    email: str,
+    class_group: str,
+    expected_msg: str,
+) -> None:
+    conn = _make_mock_conn()
+    with pytest.raises(ValueError, match=expected_msg):
+        create_student(conn, "202601001", email, name, class_group)
+    with pytest.raises(ValueError, match=expected_msg):
+        update_student(conn, "202601001", email, name, class_group)
+    conn.execute.assert_not_called()
+
+
+def test_create_student_accepts_exact_boundary_lengths_and_leading_zeros() -> None:
+    conn = _make_mock_conn()
+    now = datetime.now(UTC)
+    reg_20 = "0" + ("1" * 19)
+    name_120 = "N" * 120
+    email_254 = f"{'e' * 246}@uni.edu"
+    class_40 = "T" * 40
+
+    assert len(reg_20) == 20
+    assert len(name_120) == 120
+    assert len(email_254) == 254
+    assert len(class_40) == 40
+
+    cur_none = MagicMock()
+    cur_none.fetchone.return_value = None
+    cur_insert = MagicMock()
+    cur_insert.fetchone.return_value = {
+        "registration": reg_20,
+        "email": email_254,
+        "name": name_120,
+        "class_group": class_40,
+        "status": "active",
+        "created_at": now,
+    }
+    conn.execute.side_effect = [cur_none, cur_none, cur_insert, MagicMock()]
+
+    created = create_student(conn, reg_20, email_254, name_120, class_40)
+    assert created.registration == reg_20
+    assert created.name == name_120
+    assert created.email == email_254
+    assert created.class_group == class_40
