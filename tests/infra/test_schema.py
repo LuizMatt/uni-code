@@ -123,6 +123,37 @@ def test_student_status_defaults_to_active_and_enforces_check_constraint(
     )
 
 
+@pytest.mark.parametrize(
+    ("registration", "email", "name", "class_group"),
+    [
+        ("2026/01", "slash@uni.edu", "Aluno", "T01"),
+        ("ABC123", "alpha@uni.edu", "Aluno", "T01"),
+        ("1" * 21, "longreg@uni.edu", "Aluno", "T01"),
+        ("202601050", f"{'a' * 247}@uni.edu", "Aluno", "T01"),
+        ("202601051", "bad\nmail@uni.edu", "Aluno", "T01"),
+        ("202601052", "longname@uni.edu", "N" * 121, "T01"),
+        ("202601053", "ctrlname@uni.edu", "Nome\nQuebrado", "T01"),
+        ("202601054", "longclass@uni.edu", "Aluno", "T" * 41),
+        ("202601055", "slashclass@uni.edu", "Aluno", "2026/1"),
+        ("202601056", "ctrlclass@uni.edu", "Aluno", "T01\tA"),
+    ],
+)
+def test_student_field_format_and_length_check_constraints(
+    owner_conn: DictConnection,
+    seed: dict[str, Any],
+    registration: str,
+    email: str,
+    name: str,
+    class_group: str,
+) -> None:
+    _expect_error(
+        owner_conn,
+        errors.CheckViolation,
+        "INSERT INTO students (registration, email, name, class_group) VALUES (%s, %s, %s, %s)",
+        (registration, email, name, class_group),
+    )
+
+
 # --- identity -----------------------------------------------------------------
 
 
