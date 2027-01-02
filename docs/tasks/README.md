@@ -1,6 +1,6 @@
 # Backlog de Correções e Melhorias (QA)
 
-Esta pasta reúne os defeitos (`DEF-001` a `DEF-015`) e as oportunidades de melhoria (`MEL-001` a `MEL-007`) identificados durante a bateria de testes funcionais, exploratórios e de carga/stress do **UniCode**.
+Esta pasta reúne os defeitos (`DEF-001` a `DEF-015`) e as oportunidades de melhoria (`MEL-001` a `MEL-008`) identificados durante a bateria de testes funcionais, exploratórios e de carga/stress do **UniCode**.
 
 ## Como utilizar este backlog
 
@@ -25,3 +25,4 @@ Esta pasta reúne os defeitos (`DEF-001` a `DEF-015`) e as oportunidades de melh
 | 09  |  [ ]   | [09-seguranca-painel-e-api.md](./09-seguranca-painel-e-api.md)               | Restrição de acesso à documentação da API e sessão no navegador       | `DEF-015B`, `MEL-002`                      | Média      |
 | 10  |  [ ]   | [10-melhorias-ux-painel.md](./10-melhorias-ux-painel.md)                     | Ajustes de usabilidade, navegação 404 e confirmação no painel web     | `MEL-003`, `MEL-004`, `MEL-005`, `MEL-006` | Melhoria   |
 | 11  |  [ ]   | [11-melhoria-capacidade-api.md](./11-melhoria-capacidade-api.md)             | Escalabilidade da API web sob alta concorrência acima da meta nominal | `MEL-007`                                  | Melhoria   |
+| 12  |  [ ]   | [12-automacao-migrations-deploy.md](./12-automacao-migrations-deploy.md)     | Automação de migrations Alembic no deploy sem expor `unicode_owner`   | `MEL-008`                                  | Melhoria   |
